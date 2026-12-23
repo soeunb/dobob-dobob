@@ -948,6 +948,8 @@ input::-webkit-date-and-time-value {
 }
 
 .memo-note .memo-inline-input {
+  border-image: var(--card-blue) 84 stretch;
+  border-image-width: 22px;
   display: block;
   height: 92px;
   padding: 12px 18px;
@@ -1353,6 +1355,12 @@ input::-webkit-date-and-time-value {
   padding: 20px 0;
   color: var(--muted);
   text-align: center;
+}
+
+.icon-sheet .icon-sheet-submit {
+  flex: none;
+  font-size: 21px;
+  letter-spacing: 1px;
 }
 
 /* ---------- 보관함 ---------- */

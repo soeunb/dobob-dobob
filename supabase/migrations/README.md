@@ -12,3 +12,9 @@ baseline. Add and apply one migration at a time in this order:
 Each migration requires its own review, Production application, and functional
 verification before work starts on the next migration. Baseline and legacy SQL
 files are never executed as part of this sequence.
+
+## Standalone additions
+
+`20261223_010000_menu_icons.sql` adds the new `menu_icons` table only. It does
+not depend on, or change, anything in the numbered sequence above. The app works
+without it: the "그림 바꾸기" button stays hidden until the table exists.

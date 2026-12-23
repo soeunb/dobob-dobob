@@ -14,12 +14,14 @@ import {
   deleteMeal,
   deleteMemo,
   deleteMemos,
+  deleteMenuIcon,
   deleteTemplate,
   deleteTemplates,
   fetchMeals,
   fetchMemos,
   fetchMyHouseholds,
   fetchMemoReminders,
+  fetchMenuIcons,
   fetchProfiles,
   fetchRecipes,
   fetchTemplates,
@@ -27,6 +29,7 @@ import {
   getSession,
   joinHousehold,
   ensureProfile,
+  saveMenuIcon,
   saveTemplate,
   scheduleMemoReminder,
   signIn,
@@ -41,7 +44,10 @@ import {
 } from './lib/store';
 import { FoodIcon, UiIcon } from './components/CrayonIcon';
 import type { UiIconName } from './components/CrayonIcon';
+import { IconPicker } from './components/IconPicker';
 import { getFoodIcon } from './lib/food-icon';
+import { MenuIconContext, pickedIcon, resolveMenuIcon, useMenuIcon } from './lib/menu-icon';
+import type { MenuIconMap } from './lib/menu-icon';
 import { getPushStatus, notifyHouseholdPush, registerPushSubscription } from './lib/push';
 import { logToHq } from './lib/log-to-hq';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -201,13 +207,6 @@ const mealSlotOrder: Record<MealSlot, number> = {
   snack: 3,
 };
 
-const slotIcons: Record<MealSlot, string> = {
-  breakfast: 'bread',
-  lunch: 'gimbap',
-  dinner: 'rice',
-  snack: 'strawberry',
-};
-
 function inviteCodeFromPath() {
   const match = window.location.pathname.match(/^\/join\/([A-Za-z0-9_-]+)/);
   return match?.[1]?.toUpperCase() || '';
@@ -225,6 +224,8 @@ function App() {
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [meals, setMeals] = useState<MealMission[]>([]);
+  const [menuIcons, setMenuIcons] = useState<MenuIconMap>({});
+  const [canPickMenuIcon, setCanPickMenuIcon] = useState(false);
   const [monthMeals, setMonthMeals] = useState<MealMission[]>([]);
   const [templates, setTemplates] = useState<MenuTemplate[]>([]);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
@@ -327,13 +328,14 @@ function App() {
   async function refresh(memoLimitOverride?: number) {
     if (!householdId) return;
     const memoLimit = Math.max(memoLimitOverride ?? memos.length, MEMO_PAGE_SIZE);
-    const [mealResult, templateResult, recipeResult, memoResult, profileResult, reminderResult] = await Promise.allSettled([
+    const [mealResult, templateResult, recipeResult, memoResult, profileResult, reminderResult, menuIconResult] = await Promise.allSettled([
       fetchMeals(householdId),
       fetchTemplates(householdId),
       fetchRecipes(householdId),
       fetchMemos(householdId, 0, memoLimit),
       fetchProfiles(householdId),
       fetchMemoReminders(householdId),
+      fetchMenuIcons(householdId),
     ]);
 
     if (mealResult.status === 'fulfilled') {
@@ -372,6 +374,13 @@ function App() {
     } else {
       console.error('[dobob refresh] memo reminders failed', reminderResult.reason);
     }
+
+    if (menuIconResult.status === 'fulfilled') {
+      setMenuIcons(menuIconResult.value || {});
+      setCanPickMenuIcon(menuIconResult.value !== null);
+    } else {
+      console.error('[dobob refresh] menu icons failed', menuIconResult.reason);
+    }
   }
 
   useEffect(() => {
@@ -383,6 +392,8 @@ function App() {
       setIsAuthed(false);
       setMeals([]);
       setMonthMeals([]);
+      setMenuIcons({});
+      setCanPickMenuIcon(false);
       setMemos([]);
       setMemoReminders([]);
       setHasMoreMemos(false);
@@ -640,9 +651,11 @@ function App() {
       const names = (mainMeals.length > 0 ? mainMeals : dateMeals)
         .sort((a, b) => mealSlotOrder[a.slot] - mealSlotOrder[b.slot])
         .map((meal) => meal.menu_name);
-      return [dateKey, getFoodIcon(names.join(' + '), kind)] as const;
+      const pickedName = names.find((name) => pickedIcon(menuIcons, name));
+      const icon = pickedName ? resolveMenuIcon(menuIcons, pickedName) : getFoodIcon(names.join(' + '), kind);
+      return [dateKey, icon] as const;
     }));
-  }, [calendarMeals]);
+  }, [calendarMeals, menuIcons]);
   const weekDateKeys = useMemo(() => getWeekDateKeys(selectedDate), [selectedDate]);
   const weekMealsByDate = useMemo(() => {
     const weekDateSet = new Set(weekDateKeys);
@@ -955,6 +968,27 @@ function App() {
       memo: JSON.stringify({ test: true, action }),
     });
     setHqTestStatus(sent ? `${label} 로그를 전송했습니다.` : `${label} 로그 전송에 실패했습니다. 콘솔을 확인하세요.`);
+  }
+
+  /** icon이 null이면 자동으로 되돌린다. */
+  async function handlePickMenuIcon(menuName: string, icon: string | null) {
+    const name = menuName.trim();
+    if (!householdId || !name) return;
+    const previousIcons = menuIcons;
+    const { [name]: _previousIcon, ...restIcons } = menuIcons;
+    setMenuIcons(icon ? { ...restIcons, [name]: icon } : restIcons);
+    try {
+      if (icon) {
+        await saveMenuIcon(householdId, name, icon);
+      } else {
+        await deleteMenuIcon(householdId, name);
+      }
+      setMessage(icon ? '그림을 바꿨어요' : '자동 그림으로 되돌렸어요');
+    } catch (error) {
+      console.error('[dobob icon] save failed', error);
+      setMenuIcons(previousIcons);
+      setMessage('그림을 바꾸지 못했어요');
+    }
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -1636,6 +1670,7 @@ function App() {
   }
 
   return (
+    <MenuIconContext.Provider value={menuIcons}>
     <main className="app-shell">
       <header className="app-header">
         <button className="header-icon" aria-label="메뉴" onClick={() => setIsMenuOpen((open) => !open)}>
@@ -1797,7 +1832,7 @@ function App() {
                             <span className="calendar-week-meals">
                               {dateMeals.length > 0 ? dateMeals.map((meal) => (
                                 <span className={`calendar-week-meal tone-${meal.slot}`} key={meal.id}>
-                                  <FoodIcon icon={getFoodIcon(meal.menu_name)} size={30} />
+                                  <FoodIcon icon={resolveMenuIcon(menuIcons, meal.menu_name)} size={30} />
                                   <span>{slotLabel[meal.slot]}</span>
                                   <strong>{meal.menu_name}</strong>
                                 </span>
@@ -1933,6 +1968,8 @@ function App() {
             setInput={setInput}
             onSubmit={handleSubmit}
             isSubmitting={isSubmitting}
+            hasPickedIcon={Boolean(pickedIcon(menuIcons, input.menu_name))}
+            onPickIcon={canPickMenuIcon ? (icon) => handlePickMenuIcon(input.menu_name, icon) : undefined}
             onTemplate={applyTemplate}
             onAddTemplateToday={handleAddTemplateToday}
             onDeleteTemplate={handleDeleteTemplate}
@@ -2295,6 +2332,7 @@ function App() {
         <TabButton active={activeTab === 'settings'} label="설정" icon="settings" onClick={() => switchTab('settings')} />
       </nav>
     </main>
+    </MenuIconContext.Provider>
   );
 }
 
@@ -2315,6 +2353,7 @@ function MealCard({
   isFavorite?: boolean;
   onFavorite?: () => void;
 }) {
+  const menuIcon = useMenuIcon();
   if (!meal) return null;
 
   const menuName = meal.menu_name.trim();
@@ -2353,7 +2392,7 @@ function MealCard({
       </div>
       <div className="meal-title-block">
         <h3 className="menu-title-with-icon">
-          <FoodIcon icon={getFoodIcon(meal.menu_name, slot === 'snack' ? 'snack' : 'meal')} size={58} />
+          <FoodIcon icon={menuIcon(meal.menu_name, slot === 'snack' ? 'snack' : 'meal')} size={58} />
           <span>{meal.menu_name}</span>
         </h3>
         <StorageChips values={mealStorageTags} />
@@ -2363,7 +2402,7 @@ function MealCard({
           {visibleMissionItems.map((item) => (
             <div className="mission-item" key={item.id || `${meal.id}-${item.sort_order}`}>
               <span className="mission-item-name">
-                <FoodIcon icon={getFoodIcon(item.name)} size={28} />
+                <FoodIcon icon={menuIcon(item.name)} size={28} />
                 {item.name}
               </span>
               <StorageChips values={item.storage_tags} />
@@ -2393,6 +2432,7 @@ function TemplateCard({
   isSelected: boolean;
   onToggleSelect: () => void;
 }) {
+  const menuIcon = useMenuIcon();
   const templateStorageValues = template.storage_tags && template.storage_tags.length > 0
     ? template.storage_tags
     : template.items.flatMap((item) => item.storage_tags);
@@ -2422,7 +2462,7 @@ function TemplateCard({
           {isSelected ? '✓' : ''}
         </span>
       )}
-      <FoodIcon icon={getFoodIcon(template.menu_name)} size={58} />
+      <FoodIcon icon={menuIcon(template.menu_name)} size={58} />
       <div className="template-copy">
         <span>{template.menu_name}</span>
         {templateStorageValues.length > 0
@@ -2452,6 +2492,7 @@ function SnackCard({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const menuIcon = useMenuIcon();
   const snackStorageTags = snack.items.flatMap((item) => item.storage_tags);
   const pressTimerRef = useRef<number | null>(null);
   const didLongPressRef = useRef(false);
@@ -2495,7 +2536,7 @@ function SnackCard({
       onTouchCancel={clearPressTimer}
       aria-label={`${snack.menu_name} 수정. 길게 누르면 삭제`}
     >
-      <FoodIcon icon={getFoodIcon(snack.menu_name, 'snack')} size={52} />
+      <FoodIcon icon={menuIcon(snack.menu_name, 'snack')} size={52} />
       <div className="snack-row-main">
         <strong>{snack.menu_name}</strong>
         {(snackStorageTags.length > 0 || snack.note) && (
@@ -2864,6 +2905,8 @@ function MealForm({
   setInput,
   onSubmit,
   isSubmitting,
+  hasPickedIcon,
+  onPickIcon,
   onTemplate,
   onAddTemplateToday,
   onDeleteTemplate,
@@ -2874,6 +2917,9 @@ function MealForm({
   setInput: (input: MealInput) => void;
   onSubmit: (event: FormEvent) => void;
   isSubmitting: boolean;
+  hasPickedIcon: boolean;
+  /** 없으면 '그림 바꾸기'를 보여주지 않는다. */
+  onPickIcon?: (icon: string | null) => void;
   onTemplate: (template: MenuTemplate) => void;
   onAddTemplateToday: (template: MenuTemplate) => void;
   onDeleteTemplate: (template: MenuTemplate) => void;
@@ -2882,6 +2928,9 @@ function MealForm({
   const storageValues = input.items[0]?.storage_tags || [];
   const showMealSegmented = input.slot !== 'snack';
   const compositionEntries = input.items.map((item, index) => ({ item, index }));
+  const menuIcon = useMenuIcon();
+  const currentIcon = menuIcon(input.menu_name, input.slot === 'snack' ? 'snack' : 'meal');
+  const [isIconPickerOpen, setIsIconPickerOpen] = useState(false);
   const [isFavoriteSheetOpen, setIsFavoriteSheetOpen] = useState(false);
   const [favoriteSheetQuery, setFavoriteSheetQuery] = useState('');
   const filteredFavoriteSheetTemplates = useMemo(
@@ -2948,7 +2997,7 @@ function MealForm({
   return (
     <section className={`form-card tone-${input.slot}`}>
       <div className="form-title">
-        <FoodIcon icon={slotIcons[input.slot]} size={48} />
+        <UiIcon name={input.slot === 'snack' ? 'empty-snack' : 'empty-meal'} size={48} />
         <h2>{editing ? `${slotLabel[input.slot]} 수정` : `${slotLabel[input.slot]} 등록`}</h2>
       </div>
       <form onSubmit={onSubmit} className="meal-form">
@@ -2978,7 +3027,7 @@ function MealForm({
                 )}
                 {filteredFavoriteSheetTemplates.map((template) => (
                   <button type="button" key={template.id} onClick={() => applyFavorite(template)}>
-                    <FoodIcon icon={getFoodIcon(template.menu_name)} size={40} />
+                    <FoodIcon icon={menuIcon(template.menu_name)} size={40} />
                     <div>
                       <span>{template.menu_name}</span>
                       <small>{template.note || template.items.map((item) => item.name).filter(Boolean).join(', ') || '자주 쓰는 메뉴'}</small>
@@ -3021,6 +3070,32 @@ function MealForm({
           </span>
           <input id="meal-menu-name" value={input.menu_name} onChange={(event) => setInput({ ...input, menu_name: event.target.value })} placeholder={input.slot === 'snack' ? '예: 요거트 + 블루베리' : '예: 소고기 + 미역국'} />
         </label>
+        {input.menu_name.trim() && (
+          <div className="icon-preview">
+            <FoodIcon icon={currentIcon} size={70} />
+            <p>{hasPickedIcon ? '직접 골랐어요' : '이름 보고 골랐어요'}</p>
+            {onPickIcon && (
+              <button className="pick-icon-button" type="button" onClick={() => setIsIconPickerOpen(true)}>
+                그림 바꾸기
+              </button>
+            )}
+          </div>
+        )}
+        {isIconPickerOpen && onPickIcon && (
+          <IconPicker
+            currentIcon={currentIcon}
+            canReset={hasPickedIcon}
+            onPick={(icon) => {
+              onPickIcon(icon);
+              setIsIconPickerOpen(false);
+            }}
+            onReset={() => {
+              onPickIcon(null);
+              setIsIconPickerOpen(false);
+            }}
+            onClose={() => setIsIconPickerOpen(false)}
+          />
+        )}
         {input.menu_name && suggestions.length > 0 && (
           <div className="suggestions">
             {suggestions.map((template) => (

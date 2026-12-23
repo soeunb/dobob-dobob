@@ -834,6 +834,33 @@ create policy "members can view recipes"
 on public.recipes for select
 using (public.is_household_member(household_id));
 
+create table if not exists public.menu_icons (
+  household_id uuid not null references public.households(id) on delete cascade,
+  menu_name text not null check (menu_name <> ''),
+  icon text not null check (icon ~ '^[a-z-]{1,40}$'),
+  updated_at timestamptz not null default now(),
+  primary key (household_id, menu_name)
+);
+
+drop trigger if exists menu_icons_touch_updated_at on public.menu_icons;
+create trigger menu_icons_touch_updated_at
+before update on public.menu_icons
+for each row execute function public.touch_updated_at();
+
+alter table public.menu_icons enable row level security;
+
+drop policy if exists "members can manage menu icons" on public.menu_icons;
+
+create policy "members can manage menu icons"
+on public.menu_icons
+for all
+to authenticated
+using (public.is_household_member(household_id))
+with check (public.is_household_member(household_id));
+
+revoke all on public.menu_icons from anon;
+grant select, insert, update, delete on public.menu_icons to authenticated;
+
 do $$
 begin
   if not exists (
