@@ -225,6 +225,7 @@ function App() {
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [meals, setMeals] = useState<MealMission[]>([]);
+  const [monthMeals, setMonthMeals] = useState<MealMission[]>([]);
   const [templates, setTemplates] = useState<MenuTemplate[]>([]);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [memos, setMemos] = useState<FridgeMemo[]>([]);
@@ -379,6 +380,7 @@ function App() {
       setCurrentHousehold(null);
       setIsAuthed(false);
       setMeals([]);
+      setMonthMeals([]);
       setMemos([]);
       setMemoReminders([]);
       setHasMoreMemos(false);
@@ -587,22 +589,46 @@ function App() {
     setSelectedDate((currentDate) => addDaysToDateKey(currentDate || todayKey(), amount));
   }
 
+  const monthCalendarDates = useMemo(() => getMonthCalendarDates(selectedDate), [selectedDate]);
+  const monthStartKey = monthCalendarDates[0].dateKey;
+  const monthEndKey = monthCalendarDates[monthCalendarDates.length - 1].dateKey;
+
+  // meals에는 최근 기록만 들어 있어서, 보고 있는 달의 식사는 따로 불러온다.
+  useEffect(() => {
+    if (!isAuthed || !householdId) return undefined;
+    let isCurrent = true;
+    fetchMeals(householdId, { from: monthStartKey, to: monthEndKey, limit: 300 })
+      .then((nextMeals) => {
+        if (isCurrent) setMonthMeals(nextMeals);
+      })
+      .catch((error) => console.error('[dobob meal] month fetch failed', error));
+    return () => {
+      isCurrent = false;
+    };
+  }, [isAuthed, householdId, monthStartKey, monthEndKey, meals]);
+
+  const calendarMeals = useMemo(() => {
+    const mealsById = new Map(monthMeals.map((meal) => [meal.id, meal]));
+    meals.forEach((meal) => mealsById.set(meal.id, meal));
+    return Array.from(mealsById.values());
+  }, [meals, monthMeals]);
+
   const todayMeals = useMemo(() => {
-    return meals
+    return calendarMeals
       .filter((meal) => meal.meal_date === selectedDate && meal.slot !== 'snack')
       .sort((a, b) => mealSlotOrder[a.slot] - mealSlotOrder[b.slot]);
-  }, [meals, selectedDate]);
+  }, [calendarMeals, selectedDate]);
 
   const todaySnacks = useMemo(
-    () => meals.filter((meal) => meal.meal_date === selectedDate && meal.slot === 'snack'),
-    [meals, selectedDate],
+    () => calendarMeals.filter((meal) => meal.meal_date === selectedDate && meal.slot === 'snack'),
+    [calendarMeals, selectedDate],
   );
 
   const todayDateKey = todayKey();
   // 하루에 여러 메뉴가 있으면 대표 그림 하나만 보여준다. 식사가 없는 날은 간식 그림을 쓴다.
   const foodIconByDate = useMemo(() => {
     const mealsByDate = new Map<string, MealMission[]>();
-    meals.forEach((meal) => {
+    calendarMeals.forEach((meal) => {
       mealsByDate.set(meal.meal_date, [...(mealsByDate.get(meal.meal_date) || []), meal]);
     });
 
@@ -614,14 +640,13 @@ function App() {
         .map((meal) => meal.menu_name);
       return [dateKey, getFoodIcon(names.join(' + '), kind)] as const;
     }));
-  }, [meals]);
+  }, [calendarMeals]);
   const weekDateKeys = useMemo(() => getWeekDateKeys(selectedDate), [selectedDate]);
-  const monthCalendarDates = useMemo(() => getMonthCalendarDates(selectedDate), [selectedDate]);
   const weekMealsByDate = useMemo(() => {
     const weekDateSet = new Set(weekDateKeys);
     const mealsByDate = new Map<string, MealMission[]>();
 
-    meals
+    calendarMeals
       .filter((meal) => meal.slot !== 'snack' && weekDateSet.has(meal.meal_date))
       .sort((a, b) => mealSlotOrder[a.slot] - mealSlotOrder[b.slot])
       .forEach((meal) => {
@@ -631,7 +656,7 @@ function App() {
       });
 
     return mealsByDate;
-  }, [meals, weekDateKeys]);
+  }, [calendarMeals, weekDateKeys]);
 
   function selectCalendarDate(dateKey: string) {
     setSelectedDate(dateKey);
@@ -1266,6 +1291,8 @@ function App() {
     if (!confirm(isSnack ? '이 간식을 삭제할까요?' : '이 식사를 삭제할까요?')) return;
     try {
       await deleteMeal(meal.id);
+      setMeals((prev) => prev.filter((item) => item.id !== meal.id));
+      setMonthMeals((prev) => prev.filter((item) => item.id !== meal.id));
       if (editing?.id === meal.id) {
         setEditing(null);
         setInput({ ...defaultInput });

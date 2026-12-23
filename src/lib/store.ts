@@ -303,12 +303,19 @@ export async function updateHouseholdName(householdId: string, name: string) {
   return data as Household;
 }
 
-export async function fetchMeals(householdId: string, limit = 30) {
+export async function fetchMeals(
+  householdId: string,
+  { limit = 30, from, to }: { limit?: number; from?: string; to?: string } = {},
+) {
   const client = requireSupabase();
-  const { data: mealRows, error } = await client
+  let query = client
     .from('meal_missions')
     .select('*')
-    .eq('household_id', householdId)
+    .eq('household_id', householdId);
+  if (from) query = query.gte('meal_date', from);
+  if (to) query = query.lte('meal_date', to);
+
+  const { data: mealRows, error } = await query
     .order('meal_date', { ascending: false })
     .order('slot', { ascending: true })
     .limit(limit);
