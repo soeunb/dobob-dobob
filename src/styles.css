@@ -141,6 +141,7 @@ img {
 .composition-storage-buttons button,
 .favorite-mini-button,
 .pick-icon-button,
+.title-edit-button,
 .composition-add-button,
 .archive-tabs button.active,
 .icon-sheet-categories button.active,
@@ -1050,6 +1051,10 @@ input::-webkit-date-and-time-value {
   justify-content: space-between;
 }
 
+.meal-form .menu-label-row label {
+  display: block;
+}
+
 .menu-label-row b {
   color: var(--red);
 }
@@ -1061,8 +1066,9 @@ input::-webkit-date-and-time-value {
 
 .icon-preview {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
 }
 
 .icon-preview p {
@@ -1070,6 +1076,36 @@ input::-webkit-date-and-time-value {
   color: var(--muted);
   font-size: 17px;
   line-height: 1.3;
+}
+
+.title-preview {
+  flex: 1 1 calc(100% - 82px);
+  min-width: 0;
+}
+
+.title-preview small {
+  color: var(--muted);
+}
+
+.title-preview strong {
+  display: block;
+  font-size: 21px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.title-preview input {
+  margin-top: 4px;
+}
+
+.title-edit-button {
+  color: var(--muted);
+  font-size: 17px;
+}
+
+.title-edit-button,
+.title-edit-button + .pick-icon-button {
+  flex: 1;
 }
 
 .pick-icon-button {
@@ -1119,17 +1155,9 @@ input::-webkit-date-and-time-value {
   color: var(--ink);
 }
 
-.composition-title {
-  justify-content: space-between;
-  margin: 0;
-}
-
-.composition-title h2 {
-  font-size: 18px;
-}
-
 .composition-add-button {
   --pill: var(--pill-red);
+  margin-top: 10px;
   color: var(--red);
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, FormEvent, MouseEvent } from 'react';
+import type { CSSProperties, FormEvent, KeyboardEvent, MouseEvent } from 'react';
 import {
   addDaysToDateKey,
   addMonthsToDateKey,
@@ -48,6 +48,7 @@ import { IconPicker } from './components/IconPicker';
 import { getFoodIcon } from './lib/food-icon';
 import { MenuIconContext, pickedIcon, resolveMenuIcon, useMenuIcon } from './lib/menu-icon';
 import type { MenuIconMap } from './lib/menu-icon';
+import { joinMenuNames, toMenuRowsInput } from './lib/menu-rows';
 import { getPushStatus, notifyHouseholdPush, registerPushSubscription } from './lib/push';
 import { logToHq } from './lib/log-to-hq';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -153,7 +154,7 @@ function normalizeInputItem(item: MealMissionItemInput): MealMissionItemInput {
   };
 }
 
-function compactMealInput(input: MealInput, menuName: string, compatibilityMenuName = input.menu_name): MealInput {
+function compactMealInput(input: MealInput, menuName: string): MealInput {
   if (input.slot === 'snack') {
     const storage_tags = input.items[0]?.storage_tags || [];
     return {
@@ -169,14 +170,7 @@ function compactMealInput(input: MealInput, menuName: string, compatibilityMenuN
     };
   }
 
-  const items = input.items
-    .map((item) => {
-      const normalized = normalizeInputItem(item);
-      return isSameMenuItem(normalized, compatibilityMenuName)
-        ? { ...normalized, name: menuName }
-        : normalized;
-    })
-    .filter(hasItemContent);
+  const items = input.items.map(normalizeInputItem).filter(hasItemContent);
 
   return {
     meal_date: input.meal_date || todayKey(),
@@ -198,6 +192,7 @@ const storageOptions: Array<{ value: StorageTag; label: string }> = [
   { value: 'fridge', label: '냉장' },
   { value: 'room', label: '실온' },
 ];
+const menuPlaceholders = ['예: 닭봉', '예: 미역국', '예: 시금치나물'];
 const compositionStorageOptions = storageOptions.filter((option) => option.value !== 'room');
 const mealSlots: MealSlot[] = ['breakfast', 'lunch', 'dinner'];
 const mealSlotOrder: Record<MealSlot, number> = {
@@ -1010,18 +1005,18 @@ function App() {
       setMessage('로그인과 가족방 정보를 확인해주세요.');
       return;
     }
-    const menuName = input.menu_name.trim();
+    // 제목을 지워두면 메뉴 이름을 이은 제목을 쓴다.
+    const menuName = input.menu_name.trim() || (input.slot === 'snack' ? '' : joinMenuNames(input.items));
     if (!menuName) {
-      setMessage('메뉴명을 입력해주세요.');
+      setMessage(input.slot === 'snack' ? '메뉴명을 입력해주세요.' : '메뉴를 하나 이상 적어주세요.');
       requestAnimationFrame(() => {
-        document.getElementById('meal-menu-name')?.focus();
+        document.querySelector<HTMLInputElement>('#meal-menu-name, .composition-name-input')?.focus();
         document.querySelector('.form-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       });
       return;
     }
     if (input.slot !== 'snack') {
       const invalidCompositionIndex = input.items.findIndex((item) => {
-        if (isSameMenuItem(item, editing?.menu_name || menuName)) return false;
         return !item.name.trim() && (
           item.storage_tags.length > 0 ||
           item.location.trim() ||
@@ -1032,7 +1027,7 @@ function App() {
       });
 
       if (invalidCompositionIndex >= 0) {
-        setMessage('메뉴 구성명을 입력해주세요.');
+        setMessage('메뉴 이름을 적어주세요.');
         requestAnimationFrame(() => {
           document
             .querySelector<HTMLInputElement>(`.composition-name-input[data-item-index="${invalidCompositionIndex}"]`)
@@ -1052,7 +1047,7 @@ function App() {
         itemCount: input.items.length,
         items: input.items,
       });
-      const normalizedInput = compactMealInput(input, menuName, editing?.menu_name);
+      const normalizedInput = compactMealInput(input, menuName);
       console.log('[dobob meal] normalized input before save', {
         normalizedInput,
         slot: normalizedInput.slot,
@@ -1104,7 +1099,7 @@ function App() {
         authorId: currentProfile.id,
         editingId: editing?.id,
         input,
-        normalizedInput: compactMealInput(input, menuName, editing?.menu_name),
+        normalizedInput: compactMealInput(input, menuName),
       });
       void logToHq({
         level: 'error',
@@ -1262,7 +1257,7 @@ function App() {
 
   function handleCopyMeal(meal: MealMission) {
     setEditing(null);
-    setInput(mealToInput(meal, { meal_date: selectedDate }));
+    setInput(toMenuRowsInput(mealToInput(meal, { meal_date: selectedDate })));
     switchTab('write');
     setMessage('지난 식사를 불러왔어요. 날짜와 시간대만 살짝 고쳐 저장해보세요.');
   }
@@ -1525,7 +1520,7 @@ function App() {
   function startEdit(meal?: MealMission, slot?: MealSlot) {
     if (meal) {
       setEditing(meal);
-      setInput(mealToInput(meal));
+      setInput(toMenuRowsInput(mealToInput(meal)));
     } else {
       setEditing(null);
       setInput({ ...defaultInput, meal_date: selectedDate, slot: slot || 'breakfast' });
@@ -1539,7 +1534,7 @@ function App() {
       menuName: template.menu_name,
       itemCount: template.items.length,
     });
-    setInput(templateToInput(template, { meal_date: input.meal_date, slot: input.slot }));
+    setInput(toMenuRowsInput(templateToInput(template, { meal_date: input.meal_date, slot: input.slot })));
     switchTab('write');
   }
 
@@ -2363,6 +2358,10 @@ function MealCard({
   const mealStorageTags = visibleMissionItems.length === 0
     ? meal.items.flatMap((item) => item.storage_tags)
     : [];
+  // 제목에 이미 있는 이름뿐이고 보관 위치도 없으면 같은 말을 두 번 보여주지 않는다.
+  const hasItemDetail = visibleMissionItems.some((item) => (
+    item.storage_tags.length > 0 || !menuName.includes(item.name.trim())
+  ));
 
   return (
     <article className={`meal-card tone-${slot}`}>
@@ -2397,7 +2396,7 @@ function MealCard({
         </h3>
         <StorageChips values={mealStorageTags} />
       </div>
-      {visibleMissionItems.length > 0 && (
+      {hasItemDetail && (
         <div className="mission-items">
           {visibleMissionItems.map((item) => (
             <div className="mission-item" key={item.id || `${meal.id}-${item.sort_order}`}>
@@ -2927,7 +2926,9 @@ function MealForm({
   const suggestions = templates.filter((template) => template.menu_name.includes(input.menu_name)).slice(0, 4);
   const storageValues = input.items[0]?.storage_tags || [];
   const showMealSegmented = input.slot !== 'snack';
-  const compositionEntries = input.items.map((item, index) => ({ item, index }));
+  const menuRows = input.items.length > 0 ? input.items : [{ ...defaultItem }];
+  const menuRowListRef = useRef<HTMLDivElement>(null);
+  const [focusRowIndex, setFocusRowIndex] = useState<number | null>(null);
   const menuIcon = useMenuIcon();
   const currentIcon = menuIcon(input.menu_name, input.slot === 'snack' ? 'snack' : 'meal');
   const [isIconPickerOpen, setIsIconPickerOpen] = useState(false);
@@ -2962,15 +2963,38 @@ function MealForm({
     });
   }
 
-  function updateItem(index: number, patch: Partial<MealMissionItemInput>) {
-    const nextItems = input.items.map((item, itemIndex) => (
-      itemIndex === index ? { ...item, ...patch } : item
-    ));
+  useEffect(() => {
+    if (focusRowIndex === null) return;
+    menuRowListRef.current
+      ?.querySelector<HTMLInputElement>(`[data-item-index="${focusRowIndex}"]`)
+      ?.focus();
+    setFocusRowIndex(null);
+  }, [focusRowIndex]);
 
+  /** 제목을 직접 고치지 않았으면 메뉴가 바뀔 때마다 제목도 다시 만든다. */
+  function setMenuRows(items: MealMissionItemInput[]) {
     setInput({
       ...input,
-      items: nextItems,
+      items,
+      menu_name: input.is_title_edited ? input.menu_name : joinMenuNames(items),
     });
+  }
+
+  function updateItem(index: number, patch: Partial<MealMissionItemInput>) {
+    setMenuRows(menuRows.map((item, itemIndex) => (
+      itemIndex === index ? { ...item, ...patch } : item
+    )));
+  }
+
+  function handleMenuRowKeyDown(event: KeyboardEvent<HTMLInputElement>, index: number) {
+    // 한글을 조합하는 중의 엔터는 글자를 확정하는 엔터라 넘긴다.
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    if (index < menuRows.length - 1) {
+      setFocusRowIndex(index + 1);
+    } else if (menuRows[index].name.trim()) {
+      addItem();
+    }
   }
 
   function toggleItemValue<T extends StorageTag | PrepTag>(values: T[], value: T) {
@@ -2980,18 +3004,12 @@ function MealForm({
   }
 
   function addItem() {
-    setInput({
-      ...input,
-      items: [...input.items, { ...defaultItem }],
-    });
+    setMenuRows([...menuRows, { ...defaultItem }]);
+    setFocusRowIndex(menuRows.length);
   }
 
   function removeItem(index: number) {
-    const nextItems = input.items.filter((_, itemIndex) => itemIndex !== index);
-    setInput({
-      ...input,
-      items: input.slot === 'snack' && nextItems.length === 0 ? [{ ...defaultItem }] : nextItems,
-    });
+    setMenuRows(menuRows.filter((_, itemIndex) => itemIndex !== index));
   }
 
   return (
@@ -3051,9 +3069,11 @@ function MealForm({
             </button>
           ))}
         </div>}
-        <label className="menu-name-field">
-          <span className="field-label menu-label-row">
-            <span>메뉴명 <b>*</b></span>
+        <div className="menu-name-field">
+          <div className="menu-label-row">
+            {input.slot === 'snack'
+              ? <label htmlFor="meal-menu-name">메뉴명 <b>*</b></label>
+              : <span>메뉴 <b>*</b></span>}
             <button
               className="favorite-mini-button"
               type="button"
@@ -3067,14 +3087,84 @@ function MealForm({
               <UiIcon name="nav-star" size={20} />
               불러오기
             </button>
-          </span>
-          <input id="meal-menu-name" value={input.menu_name} onChange={(event) => setInput({ ...input, menu_name: event.target.value })} placeholder={input.slot === 'snack' ? '예: 요거트 + 블루베리' : '예: 소고기 + 미역국'} />
-        </label>
-        {input.menu_name.trim() && (
+          </div>
+          {input.slot === 'snack' ? (
+            <input id="meal-menu-name" value={input.menu_name} onChange={(event) => setInput({ ...input, menu_name: event.target.value })} placeholder="예: 요거트 + 블루베리" />
+          ) : (
+            <>
+              <div className="composition-row-list" ref={menuRowListRef}>
+                {menuRows.map((item, index) => (
+                  <div className="composition-row" key={index}>
+                    <input
+                      className="composition-name-input"
+                      data-item-index={index}
+                      value={item.name}
+                      onChange={(event) => updateItem(index, { name: event.target.value })}
+                      onKeyDown={(event) => handleMenuRowKeyDown(event, index)}
+                      placeholder={menuPlaceholders[index % menuPlaceholders.length]}
+                      aria-label={`메뉴 ${index + 1}`}
+                      enterKeyHint="next"
+                    />
+                    <div className="composition-storage-buttons" role="group" aria-label={`메뉴 ${index + 1} 보관 위치`}>
+                      {compositionStorageOptions.map((option) => (
+                        <button
+                          type="button"
+                          key={option.value}
+                          data-value={option.value}
+                          className={item.storage_tags.includes(option.value) ? 'active' : ''}
+                          aria-pressed={item.storage_tags.includes(option.value)}
+                          onClick={() => updateItem(index, {
+                            storage_tags: toggleItemValue(item.storage_tags, option.value),
+                          })}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                    {menuRows.length > 1 && (
+                      <button className="composition-remove-button" type="button" onClick={() => removeItem(index)} aria-label={`메뉴 ${index + 1} 삭제`}>
+                        <UiIcon name="act-trash" size={22} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <button className="composition-add-button" type="button" onClick={addItem}>
+                + 메뉴 추가
+              </button>
+            </>
+          )}
+        </div>
+        {(input.menu_name.trim() || input.is_title_edited) && (
           <div className="icon-preview">
             <FoodIcon icon={currentIcon} size={70} />
-            <p>{hasPickedIcon ? '직접 골랐어요' : '이름 보고 골랐어요'}</p>
-            {onPickIcon && (
+            {input.slot === 'snack' ? (
+              <p>{hasPickedIcon ? '직접 골랐어요' : '이름 보고 골랐어요'}</p>
+            ) : (
+              <div className="title-preview">
+                <small>{input.is_title_edited ? '직접 쓴 제목' : '제목은 자동으로 만들어요'}</small>
+                {input.is_title_edited ? (
+                  <input
+                    value={input.menu_name}
+                    onChange={(event) => setInput({ ...input, menu_name: event.target.value })}
+                    placeholder={joinMenuNames(menuRows) || '예: 주말 특식'}
+                    aria-label="제목"
+                  />
+                ) : <strong>{input.menu_name}</strong>}
+              </div>
+            )}
+            {input.slot !== 'snack' && (
+              <button
+                className="title-edit-button"
+                type="button"
+                onClick={() => setInput(input.is_title_edited
+                  ? { ...input, is_title_edited: false, menu_name: joinMenuNames(menuRows) }
+                  : { ...input, is_title_edited: true })}
+              >
+                {input.is_title_edited ? '제목 자동으로' : '제목 고치기'}
+              </button>
+            )}
+            {onPickIcon && input.menu_name.trim() && (
               <button className="pick-icon-button" type="button" onClick={() => setIsIconPickerOpen(true)}>
                 그림 바꾸기
               </button>
@@ -3113,50 +3203,6 @@ function MealForm({
             values={storageValues}
             onToggle={setSimpleStorage}
           />
-        )}
-        {input.slot !== 'snack' && (
-          <section className="composition-editor" aria-label="메뉴 구성">
-            <div className="form-title item-title composition-title">
-              <h2>메뉴 구성</h2>
-              <button className="composition-add-button" type="button" onClick={addItem}>
-                + 구성 추가
-              </button>
-            </div>
-            {compositionEntries.length > 0 && (
-              <div className="composition-row-list">
-                {compositionEntries.map(({ item, index }) => (
-                  <div className="composition-row" key={index}>
-                    <input
-                      className="composition-name-input"
-                      data-item-index={index}
-                      value={item.name}
-                      onChange={(event) => updateItem(index, { name: event.target.value })}
-                      placeholder="예: 시금치나물"
-                      aria-label="메뉴 구성명"
-                    />
-                    <div className="composition-storage-buttons" aria-label="보관 위치">
-                      {compositionStorageOptions.map((option) => (
-                        <button
-                          type="button"
-                          key={option.value}
-                          data-value={option.value}
-                          className={item.storage_tags.includes(option.value) ? 'active' : ''}
-                          onClick={() => updateItem(index, {
-                            storage_tags: toggleItemValue(item.storage_tags, option.value),
-                          })}
-                        >
-                          {option.label}
-                        </button>
-                      ))}
-                    </div>
-                    <button className="composition-remove-button" type="button" onClick={() => removeItem(index)} aria-label="메뉴 구성 삭제">
-                      <UiIcon name="act-trash" size={22} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
         )}
         <label>
           메모
