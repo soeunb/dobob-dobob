@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, FormEvent, MouseEvent } from 'react';
+import type { FormEvent, MouseEvent } from 'react';
 import {
   addDaysToDateKey,
   addMonthsToDateKey,
@@ -261,12 +261,9 @@ function App() {
   const [message, setMessage] = useState('');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
-  const [bottomNavProgress, setBottomNavProgress] = useState(0);
   const [hqTestStatus, setHqTestStatus] = useState('');
-  const lastScrollYRef = useRef(0);
   const isSubmittingRef = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const bottomNavProgressRef = useRef(0);
   const householdId = currentHousehold?.id || '';
   const recipeBookStatus = currentProfile?.recipe_book_status || 'never_enabled';
   const isRecipeBookEnabled = recipeBookStatus === 'enabled';
@@ -292,38 +289,6 @@ function App() {
     setHouseholdNameDraft(currentHousehold?.name || '');
     setIsEditingHouseholdName(false);
   }, [currentHousehold?.id, currentHousehold?.name]);
-
-  useEffect(() => {
-    lastScrollYRef.current = window.scrollY;
-
-    function handleScroll() {
-      const currentY = window.scrollY;
-      const delta = currentY - lastScrollYRef.current;
-      lastScrollYRef.current = currentY;
-      if (Math.abs(delta) < 1) return;
-
-      const nextProgress = currentY <= 24
-        ? 0
-        : Math.min(1, Math.max(0, bottomNavProgressRef.current + delta / 80));
-
-      if (Math.abs(nextProgress - bottomNavProgressRef.current) < 0.01) return;
-      bottomNavProgressRef.current = nextProgress;
-      setBottomNavProgress(nextProgress);
-    }
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  const bottomNavStyle = useMemo(() => {
-    const progress = bottomNavProgress;
-    return {
-      '--nav-height': `${68 - 10 * progress}px`,
-      '--nav-max-width': `${488 - 88 * progress}px`,
-      '--nav-button-size': `${54 - 8 * progress}px`,
-      '--nav-icon-size': `${30 - 3 * progress}px`,
-    } as CSSProperties;
-  }, [bottomNavProgress]);
 
   async function refresh(memoLimitOverride?: number) {
     if (!householdId) return;
@@ -585,8 +550,6 @@ function App() {
 
   function switchTab(tab: 'home' | 'write' | 'history' | 'templates' | 'family' | 'settings') {
     setActiveTab(tab);
-    bottomNavProgressRef.current = 0;
-    setBottomNavProgress(0);
     if (tab === 'templates') {
       setArchiveTab('favorites');
     } else {
@@ -2324,7 +2287,7 @@ function App() {
         )}
       </section>
 
-      <nav className="bottom-nav" style={bottomNavStyle} aria-label="주 메뉴">
+      <nav className="bottom-nav" aria-label="주 메뉴">
         <TabButton active={activeTab === 'history'} label="지난" icon="history" onClick={() => switchTab('history')} />
         <TabButton active={activeTab === 'templates'} label={isRecipeBookEnabled ? '보관함' : '즐겨찾기'} icon="star" onClick={() => switchTab('templates')} />
         <TabButton active={activeTab === 'home'} label="홈" icon="home" onClick={() => switchTab('home')} />
