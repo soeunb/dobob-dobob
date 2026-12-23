@@ -226,7 +226,6 @@ input::-webkit-date-and-time-value {
 
 /* 색연필 가로줄 */
 .crayon-line,
-.mission-item,
 .member-row,
 .snack-row + .snack-row,
 .calendar-week-day + .calendar-week-day,
@@ -562,22 +561,16 @@ input::-webkit-date-and-time-value {
 
 .calendar-week-meal {
   display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 30px;
+  align-items: flex-start;
+  gap: 8px;
   font-size: 18px;
 }
 
-.calendar-week-meal > span {
+.calendar-week-slot {
   flex: none;
   color: var(--tone);
   font-size: 15px;
-}
-
-.calendar-week-meal strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 30px;
 }
 
 .calendar-week-empty {
@@ -742,42 +735,42 @@ input::-webkit-date-and-time-value {
   height: 44px;
 }
 
-.menu-title-with-icon {
+.menu-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 4px;
+  min-height: 66px;
+  padding-top: 6px;
+}
+
+.menu-row + .menu-row {
+  background: var(--line) top center / 100% 8px no-repeat;
+}
+
+.menu-row h3 {
+  flex: 1;
+  min-width: 0;
   font-size: 21px;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
-.menu-title-with-icon > span {
+/* 메뉴를 그림과 함께 이어서 보여주는 줄 */
+.menu-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
   min-width: 0;
 }
 
-.meal-title-block > .storage-chips {
-  margin: 6px 0 0 70px;
-}
-
-.mission-items {
-  margin-top: 8px;
-}
-
-.mission-item {
-  display: flex;
+.menu-name {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 52px;
-  padding-top: 8px;
-}
-
-.mission-item-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  gap: 5px;
   min-width: 0;
+}
+
+.menu-name > span {
   overflow-wrap: anywhere;
 }
 
@@ -1050,6 +1043,10 @@ input::-webkit-date-and-time-value {
   justify-content: space-between;
 }
 
+.meal-form .menu-label-row label {
+  display: block;
+}
+
 .menu-label-row b {
   color: var(--red);
 }
@@ -1061,8 +1058,9 @@ input::-webkit-date-and-time-value {
 
 .icon-preview {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
 }
 
 .icon-preview p {
@@ -1070,6 +1068,10 @@ input::-webkit-date-and-time-value {
   color: var(--muted);
   font-size: 17px;
   line-height: 1.3;
+}
+
+.pick-icon-button {
+  flex: 1;
 }
 
 .pick-icon-button {
@@ -1119,18 +1121,33 @@ input::-webkit-date-and-time-value {
   color: var(--ink);
 }
 
-.composition-title {
-  justify-content: space-between;
-  margin: 0;
-}
-
-.composition-title h2 {
-  font-size: 18px;
-}
-
 .composition-add-button {
   --pill: var(--pill-red);
   color: var(--red);
+}
+
+.composition-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.composition-foot small {
+  color: var(--muted);
+  line-height: 1.25;
+}
+
+.menu-icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 44px;
+}
+
+.menu-icon-button:disabled {
+  opacity: 1;
 }
 
 .composition-row-list {
@@ -1147,7 +1164,7 @@ input::-webkit-date-and-time-value {
 
 .composition-row .composition-name-input {
   flex: 1;
-  padding: 0 14px;
+  padding: 0 12px;
   font-size: 18px;
 }
 
@@ -1318,6 +1335,7 @@ input::-webkit-date-and-time-value {
 }
 
 .icon-sheet-categories button.active {
+  min-width: 58px;
   --pill: var(--pill-yellow);
   padding: 0 14px;
   color: var(--ink);
@@ -1849,6 +1867,6 @@ input::-webkit-date-and-time-value {
   }
 
   .composition-row .composition-name-input {
-    flex-basis: 100%;
+    flex-basis: calc(100% - 44px);
   }
 }
