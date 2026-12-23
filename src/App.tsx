@@ -263,6 +263,8 @@ function App() {
   const [bottomNavProgress, setBottomNavProgress] = useState(0);
   const [hqTestStatus, setHqTestStatus] = useState('');
   const lastScrollYRef = useRef(0);
+  const isSubmittingRef = useRef(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const bottomNavProgressRef = useRef(0);
   const householdId = currentHousehold?.id || '';
   const recipeBookStatus = currentProfile?.recipe_book_status || 'never_enabled';
@@ -957,6 +959,19 @@ function App() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    // 등록 버튼을 연달아 눌러도 한 번만 저장한다.
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+    try {
+      await submitMeal();
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+    }
+  }
+
+  async function submitMeal() {
     if (!currentProfile || !currentHousehold) {
       setMessage('로그인과 가족방 정보를 확인해주세요.');
       return;
@@ -1917,6 +1932,7 @@ function App() {
             templates={templates}
             setInput={setInput}
             onSubmit={handleSubmit}
+            isSubmitting={isSubmitting}
             onTemplate={applyTemplate}
             onAddTemplateToday={handleAddTemplateToday}
             onDeleteTemplate={handleDeleteTemplate}
@@ -2847,6 +2863,7 @@ function MealForm({
   templates,
   setInput,
   onSubmit,
+  isSubmitting,
   onTemplate,
   onAddTemplateToday,
   onDeleteTemplate,
@@ -2856,6 +2873,7 @@ function MealForm({
   templates: MenuTemplate[];
   setInput: (input: MealInput) => void;
   onSubmit: (event: FormEvent) => void;
+  isSubmitting: boolean;
   onTemplate: (template: MenuTemplate) => void;
   onAddTemplateToday: (template: MenuTemplate) => void;
   onDeleteTemplate: (template: MenuTemplate) => void;
@@ -3069,8 +3087,8 @@ function MealForm({
           메모
           <input value={input.note} onChange={(event) => setInput({ ...input, note: event.target.value })} placeholder={input.slot === 'snack' ? '예: 포도는 길게 4등분해서 주기' : '예: 국은 냉동고 윗칸, 1분 데우기'} />
         </label>
-        <button className="primary-button" type="submit">
-          {editing ? '수정' : '등록'}
+        <button className="primary-button" type="submit" disabled={isSubmitting}>
+          {isSubmitting ? '저장 중' : editing ? '수정' : '등록'}
         </button>
       </form>
     </section>
