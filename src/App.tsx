@@ -1,28 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ButtonHTMLAttributes, CSSProperties, FormEvent, MouseEvent, ReactNode } from 'react';
-import {
-  Baby,
-  Bell,
-  ChefHat,
-  Edit3,
-  Flame,
-  History,
-  Home,
-  LogOut,
-  Menu,
-  Microwave,
-  Milk,
-  Plus,
-  Refrigerator,
-  Save,
-  Send,
-  Snowflake,
-  Star,
-  Settings,
-  Trash2,
-  Users,
-} from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import type { CSSProperties, FormEvent, MouseEvent } from 'react';
 import {
   addDaysToDateKey,
   addMonthsToDateKey,
@@ -62,6 +39,9 @@ import {
   updateProfileDisplayName,
   updateProfileRecipeBookStatus,
 } from './lib/store';
+import { FoodIcon, UiIcon } from './components/CrayonIcon';
+import type { UiIconName } from './components/CrayonIcon';
+import { getFoodIcon } from './lib/food-icon';
 import { getPushStatus, notifyHouseholdPush, registerPushSubscription } from './lib/push';
 import { logToHq } from './lib/log-to-hq';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -201,66 +181,16 @@ function compactMealInput(input: MealInput, menuName: string, compatibilityMenuN
   };
 }
 
-function storageLabels(values: StorageTag[]) {
-  return Array.from(new Set(values))
-    .map((value) => storageOptions.find((option) => option.value === value)?.label)
-    .filter(Boolean)
-    .join(' · ');
-}
-
 function filterTemplatesByName(templates: MenuTemplate[], query: string) {
   const normalizedQuery = query.trim().toLowerCase();
   if (!normalizedQuery) return templates;
   return templates.filter((template) => template.menu_name.toLowerCase().includes(normalizedQuery));
 }
 
-const DOB0B_ICON_BASE = '/icons/dobob/svg_wrapped';
-const EMPTY_ICON_BASE = `${DOB0B_ICON_BASE}/empty`;
-const EMPTY_ICON_VERSION = 'v9b';
-const EMPTY_MEAL_ICON = `${EMPTY_ICON_BASE}/empty-meal.svg?v=${EMPTY_ICON_VERSION}`;
-const EMPTY_MEMO_ICON = `${EMPTY_ICON_BASE}/empty-memo.svg?v=${EMPTY_ICON_VERSION}`;
-const EMPTY_SNACK_ICON = `${EMPTY_ICON_BASE}/empty-snack.svg?v=${EMPTY_ICON_VERSION}`;
-
-function iconPathFromMenuName(name: string, fallback = 'meals/meal-sidedish.svg') {
-  const normalized = name.trim().toLowerCase();
-  const iconMap: Array<[string[], string]> = [
-    [['수박', 'watermelon'], 'fruits/fruit-watermelon.svg'],
-    [['바나나', 'banana'], 'fruits/fruit-banana.svg'],
-    [['딸기', 'strawberry'], 'fruits/fruit-strawberry.svg'],
-    [['사과', 'apple'], 'fruits/fruit-apple.svg'],
-    [['포도', 'grape'], 'fruits/fruit-grape.svg'],
-    [['귤', '감귤', '오렌지', 'orange', 'tangerine'], 'fruits/fruit-tangerine.svg'],
-    [['배', 'pear'], 'fruits/fruit-pear.svg'],
-    [['체리', 'cherry'], 'fruits/fruit-cherry.svg'],
-    [['블루베리', 'blueberry'], 'fruits/fruit-blueberry.svg'],
-    [['키위', 'kiwi'], 'fruits/fruit-kiwi.svg'],
-    [['망고', 'mango'], 'fruits/fruit-mango.svg'],
-    [['복숭아', 'peach'], 'fruits/fruit-peach.svg'],
-    [['우유', 'milk'], 'ai/snack-milk.svg'],
-    [['요거트', '요구르트', 'yogurt', 'yoghurt'], 'ai/snack-yogurt.svg'],
-    [['젤리', 'jelly', 'gummy'], 'ai/snack-jelly.svg'],
-    [['쿠키', 'cookie'], 'ai/snack-cookie.svg'],
-    [['김밥', '주먹밥', 'riceball'], 'meals/meal-riceball.svg'],
-    [['카레', 'curry'], 'meals/meal-curry.svg'],
-    [['국', '탕', '스프', 'soup'], 'meals/meal-soup.svg'],
-    [['면', '국수', '라면', 'noodle'], 'meals/meal-noodle.svg'],
-    [['만두', 'dumpling'], 'meals/meal-dumpling.svg'],
-    [['계란', '달걀', 'egg'], 'meals/meal-egg.svg'],
-    [['돈까스', '고기', '소고기', '치킨', '너겟', 'meat'], 'meals/meal-meat.svg'],
-    [['생선', 'fish'], 'meals/meal-fish.svg'],
-    [['빵', '과자', '크루아상', 'bread', 'snack', 'croissant'], 'meals/meal-bread.svg'],
-    [['파스타', 'pasta'], 'meals/meal-pasta.svg'],
-    [['밥', '죽', 'rice'], 'meals/meal-rice.svg'],
-    [['반찬', '나물', '치즈', 'cheese'], 'meals/meal-sidedish.svg'],
-  ];
-  const match = iconMap.find(([keywords]) => keywords.some((keyword) => normalized.includes(keyword)));
-  return `${DOB0B_ICON_BASE}/${match?.[1] || fallback}`;
-}
-
-const storageOptions: Array<{ value: StorageTag; label: string; icon: LucideIcon }> = [
-  { value: 'freezer', label: '냉동', icon: Snowflake },
-  { value: 'fridge', label: '냉장', icon: Refrigerator },
-  { value: 'room', label: '실온', icon: Home },
+const storageOptions: Array<{ value: StorageTag; label: string }> = [
+  { value: 'freezer', label: '냉동' },
+  { value: 'fridge', label: '냉장' },
+  { value: 'room', label: '실온' },
 ];
 const compositionStorageOptions = storageOptions.filter((option) => option.value !== 'room');
 const mealSlots: MealSlot[] = ['breakfast', 'lunch', 'dinner'];
@@ -271,11 +201,12 @@ const mealSlotOrder: Record<MealSlot, number> = {
   snack: 3,
 };
 
-const prepOptions: Array<{ value: PrepTag; label: string; icon: LucideIcon }> = [
-  { value: 'microwave', label: '전자레인지', icon: Microwave },
-  { value: 'airfryer', label: '에프', icon: Flame },
-  { value: 'serve', label: '그냥 주기', icon: Baby },
-];
+const slotIcons: Record<MealSlot, string> = {
+  breakfast: 'bread',
+  lunch: 'gimbap',
+  dinner: 'rice',
+  snack: 'strawberry',
+};
 
 function inviteCodeFromPath() {
   const match = window.location.pathname.match(/^\/join\/([A-Za-z0-9_-]+)/);
@@ -383,12 +314,10 @@ function App() {
   const bottomNavStyle = useMemo(() => {
     const progress = bottomNavProgress;
     return {
-      '--nav-height': `${58 - 8 * progress}px`,
-      '--nav-padding-y': `${5 - progress}px`,
-      '--nav-padding-x': `${10 - 2 * progress}px`,
-      '--nav-max-width': `${620 - 180 * progress}px`,
-      '--nav-button-height': `${46 - 6 * progress}px`,
-      '--nav-icon-size': `${23 - 2 * progress}px`,
+      '--nav-height': `${68 - 10 * progress}px`,
+      '--nav-max-width': `${488 - 88 * progress}px`,
+      '--nav-button-size': `${54 - 8 * progress}px`,
+      '--nav-icon-size': `${30 - 3 * progress}px`,
     } as CSSProperties;
   }, [bottomNavProgress]);
 
@@ -669,10 +598,23 @@ function App() {
     [meals, selectedDate],
   );
 
-  const recordedDateKeys = useMemo(
-    () => new Set(meals.map((meal) => meal.meal_date)),
-    [meals],
-  );
+  const todayDateKey = todayKey();
+  // 하루에 여러 메뉴가 있으면 대표 그림 하나만 보여준다. 식사가 없는 날은 간식 그림을 쓴다.
+  const foodIconByDate = useMemo(() => {
+    const mealsByDate = new Map<string, MealMission[]>();
+    meals.forEach((meal) => {
+      mealsByDate.set(meal.meal_date, [...(mealsByDate.get(meal.meal_date) || []), meal]);
+    });
+
+    return new Map(Array.from(mealsByDate, ([dateKey, dateMeals]) => {
+      const mainMeals = dateMeals.filter((meal) => meal.slot !== 'snack');
+      const kind = mainMeals.length > 0 ? 'meal' : 'snack';
+      const names = (mainMeals.length > 0 ? mainMeals : dateMeals)
+        .sort((a, b) => mealSlotOrder[a.slot] - mealSlotOrder[b.slot])
+        .map((meal) => meal.menu_name);
+      return [dateKey, getFoodIcon(names.join(' + '), kind)] as const;
+    }));
+  }, [meals]);
   const weekDateKeys = useMemo(() => getWeekDateKeys(selectedDate), [selectedDate]);
   const monthCalendarDates = useMemo(() => getMonthCalendarDates(selectedDate), [selectedDate]);
   const weekMealsByDate = useMemo(() => {
@@ -1528,8 +1470,8 @@ function App() {
   if (isAuthLoading) {
     return (
       <main className="auth-shell">
-        <section className="login-card paper-card">
-          <img className="app-mark-image" src="/icons/dobob/svg_wrapped/meals/meal-rice.svg" alt="" aria-hidden="true" />
+        <section className="login-card">
+          <FoodIcon className="app-mark-image" icon="onigiri" size={112} />
           <h1 className="brand-title">도밥도밥</h1>
           <p className="login-copy">식사 · 간식 · 메모</p>
         </section>
@@ -1540,8 +1482,8 @@ function App() {
   if (!isAuthed) {
     return (
       <main className="auth-shell">
-        <section className="login-card paper-card">
-          <img className="app-mark-image" src="/icons/dobob/svg_wrapped/meals/meal-rice.svg" alt="" aria-hidden="true" />
+        <section className="login-card">
+          <FoodIcon className="app-mark-image" icon="onigiri" size={112} />
           <h1 className="brand-title">{authMode === 'login' ? '도밥도밥' : '회원가입'}</h1>
           <p className="login-copy">
             식사 · 간식 · 메모
@@ -1587,8 +1529,8 @@ function App() {
   if (!currentHousehold) {
     return (
       <main className="auth-shell onboarding-shell">
-        <section className="login-card paper-card">
-          <img className="app-mark-image" src="/icons/dobob/svg_wrapped/meals/meal-rice.svg" alt="" aria-hidden="true" />
+        <section className="login-card">
+          <FoodIcon className="app-mark-image" icon="onigiri" size={112} />
           <p className="eyebrow">family board setup</p>
           <h1 className="brand-title">가족방 시작하기</h1>
           <p className="login-copy">
@@ -1611,7 +1553,7 @@ function App() {
                 <input
                   value={householdName}
                   onChange={(event) => setHouseholdName(event.target.value)}
-                  placeholder="예: 소은이네 냉장고"
+                  placeholder="예: 우리집 냉장고"
                 />
               </label>
               <button className="primary-button" type="submit">만들기</button>
@@ -1655,7 +1597,7 @@ function App() {
     <main className="app-shell">
       <header className="app-header">
         <button className="header-icon" aria-label="메뉴" onClick={() => setIsMenuOpen((open) => !open)}>
-          <Menu size={22} />
+          <UiIcon name="menu" size={26} />
         </button>
         {isMenuOpen && (
           <div className="header-menu">
@@ -1692,7 +1634,7 @@ function App() {
           aria-label="알림"
           onClick={() => setIsNotificationOpen((open) => !open)}
         >
-          <Bell size={21} />
+          <UiIcon name="bell" size={26} />
         </button>
         {isNotificationOpen && (
           <div className="notification-menu">
@@ -1753,7 +1695,7 @@ function App() {
               {calendarView === 'day' ? (
                 <div className="date-navigator" aria-label="날짜 이동">
                   <button className="date-step-button" type="button" onClick={() => moveSelectedDate(-1)} aria-label="이전 날짜">
-                    ‹
+                    <UiIcon name="prev" size={18} />
                   </button>
                   <label className="date-picker-control">
                     <span className="date-picker-button">{formatKoreanDate(selectedDate)}</span>
@@ -1766,7 +1708,7 @@ function App() {
                     />
                   </label>
                   <button className="date-step-button" type="button" onClick={() => moveSelectedDate(1)} aria-label="다음 날짜">
-                    ›
+                    <UiIcon name="next" size={18} />
                   </button>
                 </div>
               ) : (
@@ -1778,7 +1720,7 @@ function App() {
                     onClick={() => moveCalendarPeriod(-1)}
                     aria-label={calendarView === 'week' ? '이전 주' : '이전 달'}
                   >
-                    ‹
+                    <UiIcon name="prev" size={20} />
                   </button>
                   <strong>{calendarPeriodLabel}</strong>
                   <button
@@ -1787,7 +1729,7 @@ function App() {
                     onClick={() => moveCalendarPeriod(1)}
                     aria-label={calendarView === 'week' ? '다음 주' : '다음 달'}
                   >
-                    ›
+                    <UiIcon name="next" size={20} />
                   </button>
                 </div>
                 {calendarView === 'week' ? (
@@ -1797,22 +1739,23 @@ function App() {
 
                         return (
                           <button
-                            className={`calendar-week-day${dateKey === selectedDate ? ' selected' : ''}`}
+                            className={`calendar-week-day${dateKey === todayDateKey ? ' today' : ''}`}
                             key={dateKey}
                             type="button"
                             onClick={() => selectCalendarDate(dateKey)}
                             aria-label={formatKoreanDate(dateKey)}
-                            aria-pressed={dateKey === selectedDate}
+                            aria-current={dateKey === todayDateKey ? 'date' : undefined}
                           >
                             <span className="calendar-week-date">
-                              <span className="calendar-weekday">
+                              <span className={`calendar-weekday${weekendClass(dateKey)}`}>
                                 {new Intl.DateTimeFormat('ko-KR', { weekday: 'short' }).format(new Date(`${dateKey}T00:00:00`))}
                               </span>
                               <strong>{Number(dateKey.slice(-2))}</strong>
                             </span>
                             <span className="calendar-week-meals">
                               {dateMeals.length > 0 ? dateMeals.map((meal) => (
-                                <span className="calendar-week-meal" key={meal.id}>
+                                <span className={`calendar-week-meal tone-${meal.slot}`} key={meal.id}>
+                                  <FoodIcon icon={getFoodIcon(meal.menu_name)} size={30} />
                                   <span>{slotLabel[meal.slot]}</span>
                                   <strong>{meal.menu_name}</strong>
                                 </span>
@@ -1827,22 +1770,33 @@ function App() {
                 ) : (
                     <>
                       <div className="calendar-weekday-header" aria-hidden="true">
-                        {['월', '화', '수', '목', '금', '토', '일'].map((weekday) => <span key={weekday}>{weekday}</span>)}
+                        {['월', '화', '수', '목', '금', '토', '일'].map((weekday) => (
+                          <span
+                            className={weekday === '토' ? 'is-saturday' : weekday === '일' ? 'is-sunday' : undefined}
+                            key={weekday}
+                          >
+                            {weekday}
+                          </span>
+                        ))}
                       </div>
                       <div className="calendar-month-grid" role="grid" aria-label="월간 달력">
-                        {monthCalendarDates.map(({ dateKey, isCurrentMonth }) => (
+                        {monthCalendarDates.map(({ dateKey, isCurrentMonth }) => {
+                          const dayIcon = foodIconByDate.get(dateKey);
+
+                          return (
                           <button
-                            className={`calendar-day${dateKey === selectedDate ? ' selected' : ''}${isCurrentMonth ? '' : ' outside-month'}`}
+                            className={`calendar-day${dateKey === todayDateKey ? ' today' : ''}${isCurrentMonth ? '' : ' outside-month'}`}
                             key={dateKey}
                             type="button"
                             onClick={() => selectCalendarDate(dateKey)}
                             aria-label={formatKoreanDate(dateKey)}
-                            aria-pressed={dateKey === selectedDate}
+                            aria-current={dateKey === todayDateKey ? 'date' : undefined}
                           >
-                            <span className="calendar-day-number">{Number(dateKey.slice(-2))}</span>
-                            {recordedDateKeys.has(dateKey) && <span className="calendar-record-dot" aria-label="기록 있음" />}
+                            <span className={`calendar-day-number${isCurrentMonth ? weekendClass(dateKey) : ''}`}>{Number(dateKey.slice(-2))}</span>
+                            {dayIcon && <FoodIcon icon={dayIcon} size={36} />}
                           </button>
-                        ))}
+                          );
+                        })}
                       </div>
                     </>
                 )}
@@ -1873,7 +1827,7 @@ function App() {
                 />
               ))
             ) : (
-              <InlineEmptyNote text="아직 등록된 식사가 없어요" icon={EMPTY_MEAL_ICON} />
+              <InlineEmptyNote text="아직 등록된 식사가 없어요" icon="empty-meal" />
             )}
           </section>
 
@@ -1896,7 +1850,7 @@ function App() {
                 ))}
               </div>
             ) : (
-              <InlineEmptyNote text="아직 등록된 간식이 없어요" icon={EMPTY_SNACK_ICON} />
+              <InlineEmptyNote text="아직 등록된 간식이 없어요" icon="empty-snack" />
             )}
           </section>
 
@@ -1939,13 +1893,12 @@ function App() {
             onTemplate={applyTemplate}
             onAddTemplateToday={handleAddTemplateToday}
             onDeleteTemplate={handleDeleteTemplate}
-            onSaveFavorite={() => handleSaveFavorite(input)}
           />
         )}
 
         {activeTab === 'history' && (
           <section className="stack">
-            {history.length === 0 && <EmptyNote text="아직 지난 식사가 없어요" icon={EMPTY_MEAL_ICON} />}
+            {history.length === 0 && <EmptyNote text="아직 지난 식사가 없어요" icon="empty-meal" />}
             {history.map((meal) => (
               <MealCard key={meal.id} meal={meal} slot={meal.slot} compact onEdit={() => startEdit(meal)} onDelete={() => handleDeleteMeal(meal)} isFavorite={Boolean(findFavoriteByMenuName(meal.menu_name))} onFavorite={() => handleSaveFavorite(mealToInput(meal))} />
             ))}
@@ -2037,16 +1990,17 @@ function App() {
             {isFavoritesPaneVisible && (
               <>
                 {templates.length > 0 && (
-                  <label className="favorite-search-field">
-                    <span>즐겨찾기 검색</span>
+                  <label className="crayon-search">
+                    <UiIcon name="search" />
                     <input
                       value={favoriteSearchQuery}
                       onChange={(event) => setFavoriteSearchQuery(event.target.value)}
-                      placeholder="메뉴명 검색"
+                      placeholder="예: 김밥, 미역국"
+                      aria-label="즐겨찾기 검색"
                     />
                   </label>
                 )}
-                {templates.length === 0 && <EmptyNote text="아직 즐겨찾기한 식사가 없어요" icon={EMPTY_MEAL_ICON} />}
+                {templates.length === 0 && <EmptyNote text="아직 즐겨찾기한 식사가 없어요" icon="empty-meal" />}
                 {templates.length > 0 && filteredTemplates.length === 0 && (
                   <p className="favorite-search-empty">검색 결과가 없어요</p>
                 )}
@@ -2215,7 +2169,7 @@ function App() {
                   <h3>메모 알림</h3>
                   <p>{pushStatus === 'granted' ? '알림이 켜져 있어요.' : '알림이 꺼져 있어요.'}</p>
                 </div>
-                <Bell size={20} aria-hidden="true" />
+                <UiIcon name="bell" size={26} />
               </div>
               <div className="settings-action-row">
                 <button type="button" onClick={handleEnablePush} disabled={pushStatus === 'granted'}>
@@ -2231,7 +2185,7 @@ function App() {
                   <h3>레시피북</h3>
                   <p>{isRecipeBookEnabled ? '보관함에서 레시피북을 보고 있어요.' : '필요할 때만 보관함에 표시해요.'}</p>
                 </div>
-                <Star size={20} aria-hidden="true" />
+                <UiIcon name="nav-star" size={26} />
               </div>
               <div className="settings-action-row">
                 {isRecipeBookEnabled ? (
@@ -2270,7 +2224,6 @@ function App() {
                     <h3>HQ 로그 테스트</h3>
                     <p>개발 환경에서만 표시됩니다.</p>
                   </div>
-                  <Send size={20} aria-hidden="true" />
                 </div>
                 <div className="settings-action-row">
                   <button type="button" onClick={() => void handleHqLogTest('snack_save')}>간식 실패</button>
@@ -2284,7 +2237,7 @@ function App() {
             <section className="utility-card account-card">
               <h3>계정</h3>
               <button type="button" onClick={handleLogout}>
-                <LogOut size={18} /> 로그아웃
+                로그아웃
               </button>
             </section>
           </section>
@@ -2292,11 +2245,11 @@ function App() {
       </section>
 
       <nav className="bottom-nav" style={bottomNavStyle} aria-label="주 메뉴">
-        <TabButton active={activeTab === 'history'} label="지난" icon={History} onClick={() => switchTab('history')} />
-        <TabButton active={activeTab === 'templates'} label={isRecipeBookEnabled ? '보관함' : '즐겨찾기'} icon={Star} onClick={() => switchTab('templates')} />
-        <TabButton active={activeTab === 'home'} label="홈" icon={Home} onClick={() => switchTab('home')} featured />
-        <TabButton active={activeTab === 'family'} label="가족방" icon={Users} onClick={() => switchTab('family')} />
-        <TabButton active={activeTab === 'settings'} label="설정" icon={Settings} onClick={() => switchTab('settings')} />
+        <TabButton active={activeTab === 'history'} label="지난" icon="history" onClick={() => switchTab('history')} />
+        <TabButton active={activeTab === 'templates'} label={isRecipeBookEnabled ? '보관함' : '즐겨찾기'} icon="star" onClick={() => switchTab('templates')} />
+        <TabButton active={activeTab === 'home'} label="홈" icon="home" onClick={() => switchTab('home')} />
+        <TabButton active={activeTab === 'family'} label="가족방" icon="family" onClick={() => switchTab('family')} />
+        <TabButton active={activeTab === 'settings'} label="설정" icon="settings" onClick={() => switchTab('settings')} />
       </nav>
     </main>
   );
@@ -2319,83 +2272,60 @@ function MealCard({
   isFavorite?: boolean;
   onFavorite?: () => void;
 }) {
-  if (!meal) {
-    return (
-      <article className="meal-card empty-card">
-        <div className="card-title">
-          <span className="meal-slot-badge" data-meal-slot={slot}>{slotLabel[slot]}</span>
-          <button className="ghost-button" onClick={onEdit} aria-label="식사 쓰기">
-            <Plus size={17} />
-          </button>
-        </div>
-        <p>아직 등록된 식사가 없어요</p>
-      </article>
-    );
-  }
+  if (!meal) return null;
 
   const menuName = meal.menu_name.trim();
   const visibleMissionItems = meal.items.filter((item) => (
     hasItemContent(item) && !isSameMenuItem(item, menuName)
   ));
-  const storageText = visibleMissionItems.length === 0
-    ? storageLabels(meal.items.flatMap((item) => item.storage_tags))
-    : '';
+  const mealStorageTags = visibleMissionItems.length === 0
+    ? meal.items.flatMap((item) => item.storage_tags)
+    : [];
 
   return (
-    <article className={`meal-card ${compact ? 'compact' : ''}`}>
+    <article className={`meal-card tone-${slot}`}>
       <div className="card-title">
-        <span className="meal-slot-badge" data-meal-slot={slot}>{slotLabel[slot]}</span>
+        <span className="meal-card-date">
+          <span className="meal-slot-badge" data-meal-slot={slot}>{slotLabel[slot]}</span>
+          {compact && formatKoreanDate(meal.meal_date)}
+        </span>
         <div className="card-actions">
           <button className="ghost-button" onClick={onEdit} aria-label="수정">
-            <Edit3 size={17} />
+            <UiIcon name="act-edit" size={23} />
           </button>
           {onFavorite && (
             <button
-              className={`ghost-button favorite-button ${isFavorite ? 'is-favorite' : ''}`}
+              className="ghost-button"
               onClick={onFavorite}
-              aria-label={isFavorite ? '즐겨찾기 업데이트' : '즐겨찾기 저장'}
-              title={isFavorite ? '즐겨찾기 저장됨' : '즐겨찾기 저장'}
+              aria-label={isFavorite ? '즐겨찾기 해제' : '즐겨찾기 저장'}
+              title={isFavorite ? '즐겨찾기 해제' : '즐겨찾기 저장'}
             >
-              <Star size={17} fill={isFavorite ? 'currentColor' : 'none'} />
+              <UiIcon name={isFavorite ? 'star-on' : 'star-off'} />
             </button>
           )}
           <button className="ghost-button" onClick={onDelete} aria-label="삭제">
-            <Trash2 size={17} />
+            <UiIcon name="act-trash" size={23} />
           </button>
         </div>
       </div>
-      <div className="food-text meal-title-block">
+      <div className="meal-title-block">
         <h3 className="menu-title-with-icon">
+          <FoodIcon icon={getFoodIcon(meal.menu_name, slot === 'snack' ? 'snack' : 'meal')} size={58} />
           <span>{meal.menu_name}</span>
-          <img
-            className="food-icon meal-card-icon"
-            src={iconPathFromMenuName(meal.menu_name, 'meals/meal-rice.svg')}
-            alt=""
-            aria-hidden="true"
-          />
         </h3>
-        {storageText && <p className="meal-storage-line">{storageText}</p>}
+        <StorageChips values={mealStorageTags} />
       </div>
       {visibleMissionItems.length > 0 && (
         <div className="mission-items">
-          {visibleMissionItems.map((item) => {
-            const itemStorageTags = Array.from(new Set(item.storage_tags));
-
-            return (
-              <div className="mission-item" key={item.id || `${meal.id}-${item.sort_order}`}>
-                <strong>{item.name}</strong>
-                {itemStorageTags.length > 0 && (
-                  <div className="mission-item-storage-tags" aria-label="보관 위치">
-                    {itemStorageTags.map((storage) => (
-                      <span className={`mission-item-storage-tag ${storage}`} key={storage}>
-                        {storageOptions.find((option) => option.value === storage)?.label}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+          {visibleMissionItems.map((item) => (
+            <div className="mission-item" key={item.id || `${meal.id}-${item.sort_order}`}>
+              <span className="mission-item-name">
+                <FoodIcon icon={getFoodIcon(item.name)} size={28} />
+                {item.name}
+              </span>
+              <StorageChips values={item.storage_tags} />
+            </div>
+          ))}
         </div>
       )}
       {meal.note && <p className="meal-note">{meal.note}</p>}
@@ -2423,7 +2353,6 @@ function TemplateCard({
   const templateStorageValues = template.storage_tags && template.storage_tags.length > 0
     ? template.storage_tags
     : template.items.flatMap((item) => item.storage_tags);
-  const storage = storageLabels(templateStorageValues);
   const handleCardClick = () => {
     if (isSelectMode) {
       onToggleSelect();
@@ -2450,20 +2379,20 @@ function TemplateCard({
           {isSelected ? '✓' : ''}
         </span>
       )}
-      <span className="template-emoji">
-        <img src={iconPathFromMenuName(template.menu_name)} alt="" aria-hidden="true" />
-      </span>
+      <FoodIcon icon={getFoodIcon(template.menu_name)} size={58} />
       <div className="template-copy">
         <span>{template.menu_name}</span>
-        <small>{storage ? `📍 ${storage}` : template.note || '자주 쓰는 메뉴'}</small>
+        {templateStorageValues.length > 0
+          ? <StorageChips values={templateStorageValues} />
+          : <small>{template.note || '자주 쓰는 메뉴'}</small>}
       </div>
       {!isSelectMode && (
         <div className="template-actions">
           <button type="button" onClick={(event) => { event.stopPropagation(); onEdit(); }} aria-label="즐겨찾기 수정">
-            <Edit3 size={16} />
+            <UiIcon name="act-edit" size={23} />
           </button>
           <button type="button" onClick={(event) => { event.stopPropagation(); onDelete(); }} aria-label="즐겨찾기 삭제">
-            <Trash2 size={16} />
+            <UiIcon name="act-trash" size={23} />
           </button>
         </div>
       )}
@@ -2480,8 +2409,7 @@ function SnackCard({
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const storage = storageLabels(snack.items.flatMap((item) => item.storage_tags));
-  const metaText = [storage && `📍 ${storage}`, snack.note].filter(Boolean).join(' · ');
+  const snackStorageTags = snack.items.flatMap((item) => item.storage_tags);
   const pressTimerRef = useRef<number | null>(null);
   const didLongPressRef = useRef(false);
 
@@ -2524,14 +2452,15 @@ function SnackCard({
       onTouchCancel={clearPressTimer}
       aria-label={`${snack.menu_name} 수정. 길게 누르면 삭제`}
     >
-      <div className="food-text snack-title-row snack-row-main">
-        <strong className="menu-title-with-icon">
-          <span>{snack.menu_name}</span>
-          <span className="food-icon snack-row-emoji">
-            <img src={iconPathFromMenuName(snack.menu_name)} alt="" aria-hidden="true" />
+      <FoodIcon icon={getFoodIcon(snack.menu_name, 'snack')} size={52} />
+      <div className="snack-row-main">
+        <strong>{snack.menu_name}</strong>
+        {(snackStorageTags.length > 0 || snack.note) && (
+          <span className="snack-row-meta">
+            <StorageChips values={snackStorageTags} />
+            {snack.note}
           </span>
-        </strong>
-        {metaText && <small>{metaText}</small>}
+        )}
       </div>
       <time>{formatMemoTime(snack.created_at || new Date().toISOString())}</time>
     </button>
@@ -2590,18 +2519,6 @@ function FridgeMemoBoard({
   const [isInlineSaving, setIsInlineSaving] = useState(false);
   const [reminderMemo, setReminderMemo] = useState<FridgeMemo | null>(null);
   const [customReminderAt, setCustomReminderAt] = useState('');
-
-  function memoToneClass(memo: FridgeMemo, index: number) {
-    const toneCount = 6;
-    const seed = Array.from(memo.id || memo.text).reduce((sum, char) => sum + char.charCodeAt(0), 0);
-    let tone = seed % toneCount;
-    if (index > 0) {
-      const previous = memos[index - 1];
-      const previousSeed = Array.from(previous.id || previous.text).reduce((sum, char) => sum + char.charCodeAt(0), 0);
-      if (tone === previousSeed % toneCount) tone = (tone + 1) % toneCount;
-    }
-    return `memo-tone-${tone + 1}`;
-  }
 
   function bindLongPress(memoId: string) {
     let timer: number | undefined;
@@ -2689,6 +2606,7 @@ function FridgeMemoBoard({
       <div className="section-title">
         <div>
           <h2>메모</h2>
+          {currentName && <p className="author-line">작성자 {currentName}</p>}
         </div>
         {!isSelectMode && (
           <div className="section-actions">
@@ -2722,7 +2640,6 @@ function FridgeMemoBoard({
         </div>
       )}
       <form id="memo-form" className="memo-form" onSubmit={onSubmit}>
-        {currentName && <p className="author-line">작성자 {currentName}</p>}
         <div className="memo-input-row">
           <input
             value={memoBody}
@@ -2734,22 +2651,22 @@ function FridgeMemoBoard({
               }
             }}
             maxLength={80}
-            placeholder="메모 남기기"
+            placeholder="예: 우유 사 오기"
+            aria-label="메모"
           />
           <button className="memo-quick-add-button" type="submit" aria-label="메모 추가">
-            <Plus size={18} strokeWidth={2.4} />
+            <UiIcon name="plus" />
           </button>
         </div>
       </form>
       <div className="memo-notes">
-        {memos.length === 0 && <EmptyNote text="아직 남긴 메모가 없어요" icon={EMPTY_MEMO_ICON} />}
-        {memos.map((memo, index) => {
+        {memos.length === 0 && <EmptyNote text="아직 남긴 메모가 없어요" icon="empty-memo" />}
+        {memos.map((memo) => {
           const isSelected = selectedIds.includes(memo.id);
           const isEditingInline = inlineEditingId === memo.id;
-          const isRecent = isRecentMemo(memo.created_at);
           return (
           <article
-            className={`memo-note ${memoToneClass(memo, index)} ${isSelectMode ? 'selectable' : ''} ${isSelected ? 'selected' : ''} ${isEditingInline ? 'editing' : ''} ${isRecent ? 'is-recent' : ''}`}
+            className={`memo-note ${isSelectMode ? 'selectable' : ''} ${isSelected ? 'selected' : ''}`}
             key={memo.id}
             onClick={() => {
               if (isSelectMode) onToggleSelect(memo.id);
@@ -2799,10 +2716,11 @@ function FridgeMemoBoard({
                 <p>{memo.text}</p>
                 {reminderBadge(memo.id) && (
                   <span className="memo-reminder-badge">
-                    <Bell size={12} />
+                    <UiIcon name="bell" size={18} />
                     {reminderBadge(memo.id)}
                   </span>
                 )}
+                <div className="memo-note-foot">
                 <footer>
                   <span>{authorName(memo.author_id)}</span>
                   <time>{formatMemoTime(memo.created_at)}</time>
@@ -2817,7 +2735,7 @@ function FridgeMemoBoard({
                       startInlineEdit(memo);
                     }}
                   >
-                    <Edit3 size={14} />
+                    <UiIcon name="act-edit" size={22} />
                   </button>
                   <button
                     type="button"
@@ -2828,7 +2746,7 @@ function FridgeMemoBoard({
                       onDelete(memo);
                     }}
                   >
-                    <Trash2 size={14} />
+                    <UiIcon name="act-trash" size={22} />
                   </button>
                   <button
                     type="button"
@@ -2839,9 +2757,10 @@ function FridgeMemoBoard({
                       openReminderSheet(memo);
                     }}
                   >
-                    <Bell size={14} />
+                    <UiIcon name="bell" size={22} />
                   </button>
                 </div>}
+                </div>
               </>
             )}
           </article>
@@ -2904,7 +2823,6 @@ function MealForm({
   onTemplate,
   onAddTemplateToday,
   onDeleteTemplate,
-  onSaveFavorite,
 }: {
   input: MealInput;
   editing: MealMission | null;
@@ -2914,7 +2832,6 @@ function MealForm({
   onTemplate: (template: MenuTemplate) => void;
   onAddTemplateToday: (template: MenuTemplate) => void;
   onDeleteTemplate: (template: MenuTemplate) => void;
-  onSaveFavorite: () => void;
 }) {
   const suggestions = templates.filter((template) => template.menu_name.includes(input.menu_name)).slice(0, 4);
   const storageValues = input.items[0]?.storage_tags || [];
@@ -2984,9 +2901,9 @@ function MealForm({
   }
 
   return (
-    <section className="form-card paper-card">
+    <section className={`form-card tone-${input.slot}`}>
       <div className="form-title">
-        {input.slot === 'snack' && <ChefHat size={22} aria-hidden="true" />}
+        <FoodIcon icon={slotIcons[input.slot]} size={48} />
         <h2>{editing ? `${slotLabel[input.slot]} 수정` : `${slotLabel[input.slot]} 등록`}</h2>
       </div>
       <form onSubmit={onSubmit} className="meal-form">
@@ -2998,12 +2915,13 @@ function MealForm({
                 <button type="button" onClick={closeFavoriteSheet} aria-label="닫기">×</button>
               </div>
               {templates.length > 0 && (
-                <label className="favorite-search-field favorite-sheet-search">
-                  <span>즐겨찾기 검색</span>
+                <label className="crayon-search">
+                  <UiIcon name="search" />
                   <input
                     value={favoriteSheetQuery}
                     onChange={(event) => setFavoriteSheetQuery(event.target.value)}
-                    placeholder="메뉴명 검색"
+                    placeholder="예: 김밥, 미역국"
+                    aria-label="즐겨찾기 검색"
                     autoFocus
                   />
                 </label>
@@ -3015,8 +2933,11 @@ function MealForm({
                 )}
                 {filteredFavoriteSheetTemplates.map((template) => (
                   <button type="button" key={template.id} onClick={() => applyFavorite(template)}>
-                    <span>{template.menu_name}</span>
-                    <small>{template.note || template.items.map((item) => item.name).filter(Boolean).join(', ') || '자주 쓰는 메뉴'}</small>
+                    <FoodIcon icon={getFoodIcon(template.menu_name)} size={40} />
+                    <div>
+                      <span>{template.menu_name}</span>
+                      <small>{template.note || template.items.map((item) => item.name).filter(Boolean).join(', ') || '자주 쓰는 메뉴'}</small>
+                    </div>
                   </button>
                 ))}
               </div>
@@ -3049,11 +2970,11 @@ function MealForm({
               aria-label="즐겨찾기에서 불러오기"
               title="즐겨찾기에서 불러오기"
             >
-              <Star size={15} />
+              <UiIcon name="nav-star" size={20} />
               불러오기
             </button>
           </span>
-          <input id="meal-menu-name" value={input.menu_name} onChange={(event) => setInput({ ...input, menu_name: event.target.value })} placeholder="예: 카레 + 딸기" />
+          <input id="meal-menu-name" value={input.menu_name} onChange={(event) => setInput({ ...input, menu_name: event.target.value })} placeholder={input.slot === 'snack' ? '예: 요거트 + 블루베리' : '예: 소고기 + 미역국'} />
         </label>
         {input.menu_name && suggestions.length > 0 && (
           <div className="suggestions">
@@ -3073,16 +2994,12 @@ function MealForm({
             onToggle={setSimpleStorage}
           />
         )}
-        <label>
-          날짜
-          <input value={input.meal_date} onChange={(event) => setInput({ ...input, meal_date: event.target.value })} type="date" />
-        </label>
         {input.slot !== 'snack' && (
           <section className="composition-editor" aria-label="메뉴 구성">
             <div className="form-title item-title composition-title">
               <h2>메뉴 구성</h2>
-              <button className="small-button composition-add-button" type="button" onClick={addItem}>
-                <Plus size={16} /> 메뉴 구성 추가
+              <button className="composition-add-button" type="button" onClick={addItem}>
+                + 구성 추가
               </button>
             </div>
             {compositionEntries.length > 0 && (
@@ -3094,7 +3011,7 @@ function MealForm({
                       data-item-index={index}
                       value={item.name}
                       onChange={(event) => updateItem(index, { name: event.target.value })}
-                      placeholder="예: 계란말이"
+                      placeholder="예: 시금치나물"
                       aria-label="메뉴 구성명"
                     />
                     <div className="composition-storage-buttons" aria-label="보관 위치">
@@ -3102,6 +3019,7 @@ function MealForm({
                         <button
                           type="button"
                           key={option.value}
+                          data-value={option.value}
                           className={item.storage_tags.includes(option.value) ? 'active' : ''}
                           onClick={() => updateItem(index, {
                             storage_tags: toggleItemValue(item.storage_tags, option.value),
@@ -3112,7 +3030,7 @@ function MealForm({
                       ))}
                     </div>
                     <button className="composition-remove-button" type="button" onClick={() => removeItem(index)} aria-label="메뉴 구성 삭제">
-                      <Trash2 size={15} />
+                      <UiIcon name="act-trash" size={22} />
                     </button>
                   </div>
                 ))}
@@ -3122,13 +3040,10 @@ function MealForm({
         )}
         <label>
           메모
-          <input value={input.note} onChange={(event) => setInput({ ...input, note: event.target.value })} placeholder="뜨거우면 식혀주기" />
+          <input value={input.note} onChange={(event) => setInput({ ...input, note: event.target.value })} placeholder={input.slot === 'snack' ? '예: 포도는 길게 4등분해서 주기' : '예: 국은 냉동고 윗칸, 1분 데우기'} />
         </label>
         <button className="primary-button" type="submit">
-          <Save size={18} /> 등록
-        </button>
-        <button className="secondary-button" type="button" onClick={onSaveFavorite}>
-          ☆ 즐겨찾기 저장
+          {editing ? '수정' : '등록'}
         </button>
       </form>
     </section>
@@ -3144,7 +3059,7 @@ function OptionRow<T extends string>({
 }: {
   title: string;
   groupName: string;
-  options: Array<{ value: T; label: string; icon: LucideIcon }>;
+  options: Array<{ value: T; label: string }>;
   values: T[];
   onToggle: (value: T) => void;
 }) {
@@ -3152,10 +3067,11 @@ function OptionRow<T extends string>({
     <div className="option-row">
       <span>{title}</span>
       <div>
-        {options.map(({ value: optionValue, label, icon: Icon }) => (
+        {options.map(({ value: optionValue, label }) => (
           <button
             type="button"
             key={`${groupName}-${optionValue}`}
+            data-value={optionValue}
             className={values.includes(optionValue) ? 'active' : ''}
             aria-pressed={values.includes(optionValue)}
             onClick={(event) => {
@@ -3163,7 +3079,6 @@ function OptionRow<T extends string>({
               onToggle(optionValue);
             }}
           >
-            <Icon size={15} />
             {label}
           </button>
         ))}
@@ -3172,75 +3087,66 @@ function OptionRow<T extends string>({
   );
 }
 
-function ActionButton({
-  children,
-  type = 'button',
-  onClick,
-  ...props
-}: {
-  children: ReactNode;
-  type?: 'button' | 'submit' | 'reset';
-  onClick?: ButtonHTMLAttributes<HTMLButtonElement>['onClick'];
-} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'onClick' | 'className'>) {
-  return (
-    <button className="action-button" type={type} onClick={onClick} {...props}>
-      {children}
-    </button>
-  );
-}
-
-function Tag({ values, type }: { values: StorageTag[] | PrepTag[]; type: 'storage' | 'prep' }) {
-  const list = type === 'storage' ? storageOptions : prepOptions;
-  return (
-    <>
-      {values.map((value) => {
-        const item = list.find((option) => option.value === value);
-        if (!item) return null;
-        const Icon = item.icon;
-        return (
-          <span className="tag" key={`${type}-${value}`}>
-            <Icon size={14} />
-            {item.label}
-          </span>
-        );
-      })}
-    </>
-  );
-}
-
 function TabButton({
   active,
   label,
-  icon: Icon,
+  icon,
   onClick,
-  featured = false,
 }: {
   active: boolean;
   label: string;
-  icon: LucideIcon;
+  icon: 'history' | 'star' | 'home' | 'family' | 'settings';
   onClick: () => void;
-  featured?: boolean;
 }) {
   return (
-    <button className={`${active ? 'active' : ''}${featured ? ' home-tab' : ''}`} onClick={onClick} aria-label={label} title={label}>
-      <Icon size={20} />
+    <button
+      className={active ? 'active' : ''}
+      data-tab={icon}
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      aria-current={active ? 'page' : undefined}
+      title={label}
+    >
+      <UiIcon name={`nav-${icon}`} size={30} />
     </button>
   );
 }
 
-function EmptyNote({ text, icon }: { text: string; icon?: string }) {
+function StorageChips({ values }: { values: StorageTag[] }) {
+  const uniqueValues = Array.from(new Set(values));
+  if (uniqueValues.length === 0) return null;
+  return (
+    <span className="storage-chips" aria-label="보관 위치">
+      {uniqueValues.map((value) => (
+        <span className={`storage-chip ${value}`} key={value}>
+          {storageOptions.find((option) => option.value === value)?.label}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function weekendClass(dateKey: string) {
+  const day = new Date(`${dateKey}T00:00:00`).getDay();
+  if (day === 6) return ' is-saturday';
+  if (day === 0) return ' is-sunday';
+  return '';
+}
+
+function EmptyNote({ text, icon }: { text: string; icon?: UiIconName }) {
   return (
     <div className="empty-note">
-      {icon && <img src={icon} alt="" aria-hidden="true" />}
+      {icon && <UiIcon name={icon} size={86} />}
       <span>{text}</span>
     </div>
   );
 }
 
-function InlineEmptyNote({ text, icon }: { text: string; icon?: string }) {
+function InlineEmptyNote({ text, icon }: { text: string; icon?: UiIconName }) {
   return (
     <p className="inline-empty-note">
-      {icon && <img src={icon} alt="" aria-hidden="true" />}
+      {icon && <UiIcon name={icon} size={86} />}
       <span>{text}</span>
     </p>
   );
@@ -3260,10 +3166,6 @@ function formatMemoTime(value: string) {
   if (diffDays === 0) return `오늘 ${time}`;
   if (diffDays === 1) return `어제 ${time}`;
   return `${date.getMonth() + 1}/${date.getDate()} ${time}`;
-}
-
-function isRecentMemo(value: string) {
-  return Date.now() - new Date(value).getTime() <= 48 * 60 * 60 * 1000;
 }
 
 function toKoreanAuthError(error: unknown, fallback: string) {
