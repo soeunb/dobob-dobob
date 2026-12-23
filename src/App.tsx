@@ -46,9 +46,9 @@ import { FoodIcon, UiIcon } from './components/CrayonIcon';
 import type { UiIconName } from './components/CrayonIcon';
 import { IconPicker } from './components/IconPicker';
 import { getFoodIcon } from './lib/food-icon';
-import { MenuIconContext, pickedIcon, resolveMenuIcon, useMenuIcon } from './lib/menu-icon';
+import { MenuIconContext, pickedIcon, resolveMainMenuIcon, useMenuIcon } from './lib/menu-icon';
 import type { MenuIconMap } from './lib/menu-icon';
-import { joinMenuNames, toMenuRowsInput } from './lib/menu-rows';
+import { getMenuDisplay, joinMenuNames, splitMenuNames, toMenuRowsInput } from './lib/menu-rows';
 import { getPushStatus, notifyHouseholdPush, registerPushSubscription } from './lib/push';
 import { logToHq } from './lib/log-to-hq';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -94,10 +94,6 @@ function hasItemContent(item: MealMissionItemInput) {
     item.storage_tags.length > 0 ||
     item.prep_tags.length > 0,
   );
-}
-
-function isSameMenuItem(item: Pick<MealMissionItemInput, 'name'>, menuName: string) {
-  return Boolean(menuName.trim()) && item.name.trim() === menuName.trim();
 }
 
 function mealToInput(meal: MealMission, overrides: Partial<Pick<MealInput, 'meal_date' | 'slot'>> = {}): MealInput {
@@ -646,9 +642,8 @@ function App() {
       const names = (mainMeals.length > 0 ? mainMeals : dateMeals)
         .sort((a, b) => mealSlotOrder[a.slot] - mealSlotOrder[b.slot])
         .map((meal) => meal.menu_name);
-      const pickedName = names.find((name) => pickedIcon(menuIcons, name));
-      const icon = pickedName ? resolveMenuIcon(menuIcons, pickedName) : getFoodIcon(names.join(' + '), kind);
-      return [dateKey, icon] as const;
+      const menuNames = kind === 'meal' ? names.flatMap(splitMenuNames) : names;
+      return [dateKey, resolveMainMenuIcon(menuIcons, menuNames, kind)] as const;
     }));
   }, [calendarMeals, menuIcons]);
   const weekDateKeys = useMemo(() => getWeekDateKeys(selectedDate), [selectedDate]);
@@ -1005,8 +1000,7 @@ function App() {
       setMessage('로그인과 가족방 정보를 확인해주세요.');
       return;
     }
-    // 제목을 지워두면 메뉴 이름을 이은 제목을 쓴다.
-    const menuName = input.menu_name.trim() || (input.slot === 'snack' ? '' : joinMenuNames(input.items));
+    const menuName = input.menu_name.trim();
     if (!menuName) {
       setMessage(input.slot === 'snack' ? '메뉴명을 입력해주세요.' : '메뉴를 하나 이상 적어주세요.');
       requestAnimationFrame(() => {
@@ -1827,9 +1821,8 @@ function App() {
                             <span className="calendar-week-meals">
                               {dateMeals.length > 0 ? dateMeals.map((meal) => (
                                 <span className={`calendar-week-meal tone-${meal.slot}`} key={meal.id}>
-                                  <FoodIcon icon={resolveMenuIcon(menuIcons, meal.menu_name)} size={30} />
-                                  <span>{slotLabel[meal.slot]}</span>
-                                  <strong>{meal.menu_name}</strong>
+                                  <span className="calendar-week-slot">{slotLabel[meal.slot]}</span>
+                                  <MenuNames menuName={meal.menu_name} iconSize={28} />
                                 </span>
                               )) : (
                                 <span className="calendar-week-empty">등록 없음</span>
@@ -1963,8 +1956,8 @@ function App() {
             setInput={setInput}
             onSubmit={handleSubmit}
             isSubmitting={isSubmitting}
-            hasPickedIcon={Boolean(pickedIcon(menuIcons, input.menu_name))}
-            onPickIcon={canPickMenuIcon ? (icon) => handlePickMenuIcon(input.menu_name, icon) : undefined}
+            pickedIconOf={(menuName) => pickedIcon(menuIcons, menuName)}
+            onPickIcon={canPickMenuIcon ? handlePickMenuIcon : undefined}
             onTemplate={applyTemplate}
             onAddTemplateToday={handleAddTemplateToday}
             onDeleteTemplate={handleDeleteTemplate}
@@ -2351,17 +2344,9 @@ function MealCard({
   const menuIcon = useMenuIcon();
   if (!meal) return null;
 
-  const menuName = meal.menu_name.trim();
-  const visibleMissionItems = meal.items.filter((item) => (
-    hasItemContent(item) && !isSameMenuItem(item, menuName)
-  ));
-  const mealStorageTags = visibleMissionItems.length === 0
-    ? meal.items.flatMap((item) => item.storage_tags)
-    : [];
-  // 제목에 이미 있는 이름뿐이고 보관 위치도 없으면 같은 말을 두 번 보여주지 않는다.
-  const hasItemDetail = visibleMissionItems.some((item) => (
-    item.storage_tags.length > 0 || !menuName.includes(item.name.trim())
-  ));
+  const { rows, sharedStorage } = slot === 'snack'
+    ? { rows: [{ name: meal.menu_name, storage_tags: meal.items.flatMap((item) => item.storage_tags) }], sharedStorage: [] }
+    : getMenuDisplay(meal.menu_name, meal.items);
 
   return (
     <article className={`meal-card tone-${slot}`}>
@@ -2389,26 +2374,16 @@ function MealCard({
           </button>
         </div>
       </div>
-      <div className="meal-title-block">
-        <h3 className="menu-title-with-icon">
-          <FoodIcon icon={menuIcon(meal.menu_name, slot === 'snack' ? 'snack' : 'meal')} size={58} />
-          <span>{meal.menu_name}</span>
-        </h3>
-        <StorageChips values={mealStorageTags} />
+      <div className="menu-rows">
+        {rows.map((row, index) => (
+          <div className="menu-row" key={index}>
+            <FoodIcon icon={menuIcon(row.name, slot === 'snack' ? 'snack' : 'meal')} size={rows.length > 1 ? 49 : 58} />
+            <h3>{row.name}</h3>
+            <StorageChips values={row.storage_tags} />
+          </div>
+        ))}
       </div>
-      {hasItemDetail && (
-        <div className="mission-items">
-          {visibleMissionItems.map((item) => (
-            <div className="mission-item" key={item.id || `${meal.id}-${item.sort_order}`}>
-              <span className="mission-item-name">
-                <FoodIcon icon={menuIcon(item.name)} size={28} />
-                {item.name}
-              </span>
-              <StorageChips values={item.storage_tags} />
-            </div>
-          ))}
-        </div>
-      )}
+      <StorageChips values={sharedStorage} />
       {meal.note && <p className="meal-note">{meal.note}</p>}
     </article>
   );
@@ -2431,7 +2406,6 @@ function TemplateCard({
   isSelected: boolean;
   onToggleSelect: () => void;
 }) {
-  const menuIcon = useMenuIcon();
   const templateStorageValues = template.storage_tags && template.storage_tags.length > 0
     ? template.storage_tags
     : template.items.flatMap((item) => item.storage_tags);
@@ -2461,9 +2435,8 @@ function TemplateCard({
           {isSelected ? '✓' : ''}
         </span>
       )}
-      <FoodIcon icon={menuIcon(template.menu_name)} size={58} />
       <div className="template-copy">
-        <span>{template.menu_name}</span>
+        <MenuNames menuName={template.menu_name} iconSize={40} />
         {templateStorageValues.length > 0
           ? <StorageChips values={templateStorageValues} />
           : <small>{template.note || '자주 쓰는 메뉴'}</small>}
@@ -2904,7 +2877,7 @@ function MealForm({
   setInput,
   onSubmit,
   isSubmitting,
-  hasPickedIcon,
+  pickedIconOf,
   onPickIcon,
   onTemplate,
   onAddTemplateToday,
@@ -2916,9 +2889,9 @@ function MealForm({
   setInput: (input: MealInput) => void;
   onSubmit: (event: FormEvent) => void;
   isSubmitting: boolean;
-  hasPickedIcon: boolean;
+  pickedIconOf: (menuName: string) => string | undefined;
   /** 없으면 '그림 바꾸기'를 보여주지 않는다. */
-  onPickIcon?: (icon: string | null) => void;
+  onPickIcon?: (menuName: string, icon: string | null) => void;
   onTemplate: (template: MenuTemplate) => void;
   onAddTemplateToday: (template: MenuTemplate) => void;
   onDeleteTemplate: (template: MenuTemplate) => void;
@@ -2930,8 +2903,8 @@ function MealForm({
   const menuRowListRef = useRef<HTMLDivElement>(null);
   const [focusRowIndex, setFocusRowIndex] = useState<number | null>(null);
   const menuIcon = useMenuIcon();
-  const currentIcon = menuIcon(input.menu_name, input.slot === 'snack' ? 'snack' : 'meal');
-  const [isIconPickerOpen, setIsIconPickerOpen] = useState(false);
+  const iconKind = input.slot === 'snack' ? 'snack' : 'meal';
+  const [iconPickerMenuName, setIconPickerMenuName] = useState<string | null>(null);
   const [isFavoriteSheetOpen, setIsFavoriteSheetOpen] = useState(false);
   const [favoriteSheetQuery, setFavoriteSheetQuery] = useState('');
   const filteredFavoriteSheetTemplates = useMemo(
@@ -2971,13 +2944,8 @@ function MealForm({
     setFocusRowIndex(null);
   }, [focusRowIndex]);
 
-  /** 제목을 직접 고치지 않았으면 메뉴가 바뀔 때마다 제목도 다시 만든다. */
   function setMenuRows(items: MealMissionItemInput[]) {
-    setInput({
-      ...input,
-      items,
-      menu_name: input.is_title_edited ? input.menu_name : joinMenuNames(items),
-    });
+    setInput({ ...input, items, menu_name: joinMenuNames(items) });
   }
 
   function updateItem(index: number, patch: Partial<MealMissionItemInput>) {
@@ -3045,9 +3013,8 @@ function MealForm({
                 )}
                 {filteredFavoriteSheetTemplates.map((template) => (
                   <button type="button" key={template.id} onClick={() => applyFavorite(template)}>
-                    <FoodIcon icon={menuIcon(template.menu_name)} size={40} />
                     <div>
-                      <span>{template.menu_name}</span>
+                      <MenuNames menuName={template.menu_name} iconSize={34} />
                       <small>{template.note || template.items.map((item) => item.name).filter(Boolean).join(', ') || '자주 쓰는 메뉴'}</small>
                     </div>
                   </button>
@@ -3089,12 +3056,23 @@ function MealForm({
             </button>
           </div>
           {input.slot === 'snack' ? (
-            <input id="meal-menu-name" value={input.menu_name} onChange={(event) => setInput({ ...input, menu_name: event.target.value })} placeholder="예: 요거트 + 블루베리" />
+            <input id="meal-menu-name" value={input.menu_name} onChange={(event) => setInput({ ...input, menu_name: event.target.value })} placeholder="예: 딸기 요거트" />
           ) : (
             <>
               <div className="composition-row-list" ref={menuRowListRef}>
                 {menuRows.map((item, index) => (
                   <div className="composition-row" key={index}>
+                    <button
+                      className="menu-icon-button"
+                      type="button"
+                      disabled={!onPickIcon || !item.name.trim()}
+                      onClick={() => setIconPickerMenuName(item.name.trim())}
+                      aria-label={`${item.name.trim() || `메뉴 ${index + 1}`} 그림 바꾸기`}
+                    >
+                      {item.name.trim()
+                        ? <FoodIcon icon={menuIcon(item.name)} size={38} />
+                        : <UiIcon name="empty-meal" size={38} />}
+                    </button>
                     <input
                       className="composition-name-input"
                       data-item-index={index}
@@ -3129,68 +3107,46 @@ function MealForm({
                   </div>
                 ))}
               </div>
-              <button className="composition-add-button" type="button" onClick={addItem}>
-                + 메뉴 추가
-              </button>
+              <div className="composition-foot">
+                <button className="composition-add-button" type="button" onClick={addItem}>
+                  + 메뉴 추가
+                </button>
+                {onPickIcon && input.menu_name.trim() && <small>그림을 누르면 바꿀 수 있어요</small>}
+              </div>
             </>
           )}
         </div>
-        {(input.menu_name.trim() || input.is_title_edited) && (
+        {input.slot === 'snack' && input.menu_name.trim() && (
           <div className="icon-preview">
-            <FoodIcon icon={currentIcon} size={70} />
-            {input.slot === 'snack' ? (
-              <p>{hasPickedIcon ? '직접 골랐어요' : '이름 보고 골랐어요'}</p>
-            ) : (
-              <div className="title-preview">
-                <small>{input.is_title_edited ? '직접 쓴 제목' : '제목은 자동으로 만들어요'}</small>
-                {input.is_title_edited ? (
-                  <input
-                    value={input.menu_name}
-                    onChange={(event) => setInput({ ...input, menu_name: event.target.value })}
-                    placeholder={joinMenuNames(menuRows) || '예: 주말 특식'}
-                    aria-label="제목"
-                  />
-                ) : <strong>{input.menu_name}</strong>}
-              </div>
-            )}
-            {input.slot !== 'snack' && (
-              <button
-                className="title-edit-button"
-                type="button"
-                onClick={() => setInput(input.is_title_edited
-                  ? { ...input, is_title_edited: false, menu_name: joinMenuNames(menuRows) }
-                  : { ...input, is_title_edited: true })}
-              >
-                {input.is_title_edited ? '제목 자동으로' : '제목 고치기'}
-              </button>
-            )}
-            {onPickIcon && input.menu_name.trim() && (
-              <button className="pick-icon-button" type="button" onClick={() => setIsIconPickerOpen(true)}>
+            <FoodIcon icon={menuIcon(input.menu_name, 'snack')} size={70} />
+            <p>{pickedIconOf(input.menu_name) ? '직접 골랐어요' : '이름 보고 골랐어요'}</p>
+            {onPickIcon && (
+              <button className="pick-icon-button" type="button" onClick={() => setIconPickerMenuName(input.menu_name.trim())}>
                 그림 바꾸기
               </button>
             )}
           </div>
         )}
-        {isIconPickerOpen && onPickIcon && (
+        {iconPickerMenuName && onPickIcon && (
           <IconPicker
-            currentIcon={currentIcon}
-            canReset={hasPickedIcon}
+            currentIcon={menuIcon(iconPickerMenuName, iconKind)}
+            canReset={Boolean(pickedIconOf(iconPickerMenuName))}
             onPick={(icon) => {
-              onPickIcon(icon);
-              setIsIconPickerOpen(false);
+              onPickIcon(iconPickerMenuName, icon);
+              setIconPickerMenuName(null);
             }}
             onReset={() => {
-              onPickIcon(null);
-              setIsIconPickerOpen(false);
+              onPickIcon(iconPickerMenuName, null);
+              setIconPickerMenuName(null);
             }}
-            onClose={() => setIsIconPickerOpen(false)}
+            onClose={() => setIconPickerMenuName(null)}
           />
         )}
         {input.menu_name && suggestions.length > 0 && (
           <div className="suggestions">
             {suggestions.map((template) => (
               <button type="button" key={template.id} onClick={() => onTemplate(template)}>
-                {template.menu_name}
+                {splitMenuNames(template.menu_name).join(', ')}
               </button>
             ))}
           </div>
@@ -3276,6 +3232,21 @@ function TabButton({
     >
       <UiIcon name={`nav-${icon}`} size={30} />
     </button>
+  );
+}
+
+/** 메뉴를 그림과 이름으로 하나씩 이어서 보여준다. */
+function MenuNames({ menuName, iconSize }: { menuName: string; iconSize: number }) {
+  const menuIcon = useMenuIcon();
+  return (
+    <span className="menu-names">
+      {splitMenuNames(menuName).map((name, index) => (
+        <span className="menu-name" key={index}>
+          <FoodIcon icon={menuIcon(name)} size={iconSize} />
+          <span>{name}</span>
+        </span>
+      ))}
+    </span>
   );
 }
 

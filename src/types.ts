@@ -114,8 +114,6 @@ export type HouseholdMember = {
 export type MealMissionItemInput = Omit<MealMissionItem, 'id' | 'mission_id' | 'sort_order' | 'created_at'>;
 export type MealInput = Pick<MealMission, 'meal_date' | 'slot' | 'menu_name' | 'note'> & {
   items: MealMissionItemInput[];
-  /** 식사 제목을 직접 고쳤는지. 화면에서만 쓰고 저장하지 않는다. */
-  is_title_edited?: boolean;
 };
 export type FavoriteInput = Pick<MenuTemplate, 'menu_name' | 'note'> & {
   items: MealMissionItemInput[];
