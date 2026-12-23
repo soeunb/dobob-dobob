@@ -303,12 +303,19 @@ export async function updateHouseholdName(householdId: string, name: string) {
   return data as Household;
 }
 
-export async function fetchMeals(householdId: string, limit = 30) {
+export async function fetchMeals(
+  householdId: string,
+  { limit = 30, from, to }: { limit?: number; from?: string; to?: string } = {},
+) {
   const client = requireSupabase();
-  const { data: mealRows, error } = await client
+  let query = client
     .from('meal_missions')
     .select('*')
-    .eq('household_id', householdId)
+    .eq('household_id', householdId);
+  if (from) query = query.gte('meal_date', from);
+  if (to) query = query.lte('meal_date', to);
+
+  const { data: mealRows, error } = await query
     .order('meal_date', { ascending: false })
     .order('slot', { ascending: true })
     .limit(limit);
@@ -767,3 +774,33 @@ export const slotLabel: Record<MealSlot, string> = {
   snack: '간식',
   dinner: '저녁',
 };
+
+/** 직접 고른 메뉴 그림. menu_icons 테이블이 아직 없으면 null을 돌려준다. */
+export async function fetchMenuIcons(householdId: string): Promise<Record<string, string> | null> {
+  const { data, error } = await requireSupabase()
+    .from('menu_icons')
+    .select('menu_name, icon')
+    .eq('household_id', householdId);
+
+  if (error) {
+    if (isMissingRelationError(error)) return null;
+    throw error;
+  }
+  return Object.fromEntries((data || []).map((row) => [row.menu_name, row.icon]));
+}
+
+export async function saveMenuIcon(householdId: string, menuName: string, icon: string) {
+  const { error } = await requireSupabase()
+    .from('menu_icons')
+    .upsert({ household_id: householdId, menu_name: menuName, icon }, { onConflict: 'household_id,menu_name' });
+  if (error) throw error;
+}
+
+export async function deleteMenuIcon(householdId: string, menuName: string) {
+  const { error } = await requireSupabase()
+    .from('menu_icons')
+    .delete()
+    .eq('household_id', householdId)
+    .eq('menu_name', menuName);
+  if (error) throw error;
+}

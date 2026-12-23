@@ -43,7 +43,7 @@ export function getMonthCalendarDates(dateKey: string) {
   const daysSinceMonday = (monthStart.getDay() + 6) % 7;
   const gridStart = addDaysToDateKey(todayKey(monthStart), -daysSinceMonday);
 
-  return Array.from({ length: 42 }, (_, index) => {
+  const dates = Array.from({ length: 42 }, (_, index) => {
     const calendarDateKey = addDaysToDateKey(gridStart, index);
     const calendarDate = dateFromKey(calendarDateKey);
 
@@ -52,6 +52,10 @@ export function getMonthCalendarDates(dateKey: string) {
       isCurrentMonth: calendarDate.getMonth() === selectedDate.getMonth(),
     };
   });
+
+  // 다음 달 날짜만 있는 마지막 주는 뺀다.
+  while (dates.slice(-7).every((date) => !date.isCurrentMonth)) dates.length -= 7;
+  return dates;
 }
 
 export function formatKoreanMonth(dateKey: string) {

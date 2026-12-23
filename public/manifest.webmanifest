@@ -4,8 +4,8 @@
   "description": "맞벌이 부모를 위한 식사와 메모 공유 앱",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F8F6F1",
-  "theme_color": "#F8F6F1",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
   "orientation": "portrait",
   "icons": [
     {
