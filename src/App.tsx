@@ -2258,9 +2258,9 @@ function App() {
               <h3>앱 정보</h3>
               <dl>
                 <div><dt>버전</dt><dd>v0.1.0</dd></div>
-                <div><dt>사용 폰트</dt><dd>오뮤 다예쁨 / © omyudiary</dd></div>
+                <div><dt>사용 폰트</dt><dd>온글잎 박다현체</dd></div>
               </dl>
-              <p>폰트 저작권은 오뮤다이어리 및 ㈜보이저엑스에 있습니다.</p>
+              <p>폰트 저작권은 ㈜보이저엑스와 손글씨 제공자에게 있습니다.</p>
             </section>
 
             {import.meta.env.DEV && (
