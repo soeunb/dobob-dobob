@@ -1817,24 +1817,43 @@ input::-webkit-date-and-time-value {
   display: flex;
   align-items: center;
   justify-content: space-around;
-  width: min(calc(100% - 32px), var(--nav-max-width, 488px));
-  height: var(--nav-height, 68px);
+  width: min(calc(100% - 32px), 488px);
+  height: 68px;
   padding: 0 10px;
   border-radius: 34px;
   background: #fff url('/icons/crayon/ui/frame-nav.webp') center / 100% 100% no-repeat;
-  transform: translateX(-50%);
+  transform: translateX(-50%) scale(1);
+  transition: transform 0.3s cubic-bezier(0.3, 1.2, 0.4, 1);
+  will-change: transform;
+}
+
+/* 살짝 지나쳤다가 돌아오는 용수철 움직임. 지원하지 않는 브라우저는 위의 곡선을 쓴다. */
+@supports (transition-timing-function: linear(0, 1)) {
+  .bottom-nav {
+    transition: transform 0.52s linear(0, 0.068, 0.219, 0.398, 0.569, 0.716, 0.83, 0.914, 0.97, 1.004, 1.022, 1.029, 1.029, 1.026, 1.021, 1.016, 1.011, 1.007, 1.004, 1.002, 1);
+  }
+}
+
+.bottom-nav.is-compact {
+  transform: translateX(-50%) scale(0.84);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bottom-nav {
+    transition: none;
+  }
 }
 
 .bottom-nav button {
   display: grid;
   place-items: center;
-  width: var(--nav-button-size, 54px);
-  height: var(--nav-button-size, 54px);
+  width: 54px;
+  height: 54px;
 }
 
 .bottom-nav button img {
-  width: var(--nav-icon-size, 30px);
-  height: var(--nav-icon-size, 30px);
+  width: 30px;
+  height: 30px;
 }
 
 .bottom-nav button.active {
