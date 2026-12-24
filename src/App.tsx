@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, FormEvent, KeyboardEvent, MouseEvent } from 'react';
+import type { FormEvent, KeyboardEvent, MouseEvent } from 'react';
 import {
   addDaysToDateKey,
   addMonthsToDateKey,
@@ -189,6 +189,10 @@ const storageOptions: Array<{ value: StorageTag; label: string }> = [
   { value: 'fridge', label: '냉장' },
   { value: 'room', label: '실온' },
 ];
+/** 손이 살짝 흔들린 정도로는 하단 메뉴 크기가 바뀌지 않게 하는 거리(px) */
+const NAV_TOGGLE_DISTANCE = 8;
+/** 맨 위 근처에서는 항상 큰 메뉴를 보여준다. */
+const NAV_EXPAND_TOP = 24;
 const menuPlaceholders = ['예: 닭봉', '예: 미역국', '예: 시금치나물'];
 const compositionStorageOptions = storageOptions.filter((option) => option.value !== 'room');
 const mealSlots: MealSlot[] = ['breakfast', 'lunch', 'dinner'];
@@ -254,12 +258,10 @@ function App() {
   const [message, setMessage] = useState('');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
-  const [bottomNavProgress, setBottomNavProgress] = useState(0);
   const [hqTestStatus, setHqTestStatus] = useState('');
-  const lastScrollYRef = useRef(0);
   const isSubmittingRef = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const bottomNavProgressRef = useRef(0);
+  const bottomNavRef = useRef<HTMLElement>(null);
   const householdId = currentHousehold?.id || '';
   const recipeBookStatus = currentProfile?.recipe_book_status || 'never_enabled';
   const isRecipeBookEnabled = recipeBookStatus === 'enabled';
@@ -286,37 +288,34 @@ function App() {
     setIsEditingHouseholdName(false);
   }, [currentHousehold?.id, currentHousehold?.name]);
 
+  // 내리면 하단 메뉴가 작아지고, 올리면 다시 커진다. 스크롤 중에 화면을 다시 그리지 않게 클래스만 바꾼다.
   useEffect(() => {
-    lastScrollYRef.current = window.scrollY;
+    let lastY = window.scrollY;
+    let travel = 0;
 
     function handleScroll() {
-      const currentY = window.scrollY;
-      const delta = currentY - lastScrollYRef.current;
-      lastScrollYRef.current = currentY;
-      if (Math.abs(delta) < 1) return;
+      // 아이폰은 끝에서 튕길 때 범위를 벗어난 값이 오므로, 그 움직임은 무시한다.
+      const maxY = document.documentElement.scrollHeight - window.innerHeight;
+      const currentY = Math.max(0, Math.min(window.scrollY, maxY));
+      const delta = currentY - lastY;
+      lastY = currentY;
 
-      const nextProgress = currentY <= 24
-        ? 0
-        : Math.min(1, Math.max(0, bottomNavProgressRef.current + delta / 80));
+      if (currentY <= NAV_EXPAND_TOP) {
+        travel = 0;
+        bottomNavRef.current?.classList.remove('is-compact');
+        return;
+      }
+      if (delta === 0) return;
 
-      if (Math.abs(nextProgress - bottomNavProgressRef.current) < 0.01) return;
-      bottomNavProgressRef.current = nextProgress;
-      setBottomNavProgress(nextProgress);
+      travel = Math.sign(delta) === Math.sign(travel) ? travel + delta : delta;
+      if (Math.abs(travel) >= NAV_TOGGLE_DISTANCE) {
+        bottomNavRef.current?.classList.toggle('is-compact', travel > 0);
+      }
     }
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
-
-  const bottomNavStyle = useMemo(() => {
-    const progress = bottomNavProgress;
-    return {
-      '--nav-height': `${68 - 10 * progress}px`,
-      '--nav-max-width': `${488 - 88 * progress}px`,
-      '--nav-button-size': `${54 - 8 * progress}px`,
-      '--nav-icon-size': `${30 - 3 * progress}px`,
-    } as CSSProperties;
-  }, [bottomNavProgress]);
 
   async function refresh(memoLimitOverride?: number) {
     if (!householdId) return;
@@ -590,8 +589,7 @@ function App() {
 
   function switchTab(tab: 'home' | 'write' | 'history' | 'templates' | 'family' | 'settings') {
     setActiveTab(tab);
-    bottomNavProgressRef.current = 0;
-    setBottomNavProgress(0);
+    bottomNavRef.current?.classList.remove('is-compact');
     if (tab === 'templates') {
       setArchiveTab('favorites');
     } else {
@@ -2338,7 +2336,7 @@ function App() {
         )}
       </section>
 
-      <nav className="bottom-nav" style={bottomNavStyle} aria-label="주 메뉴">
+      <nav className="bottom-nav" ref={bottomNavRef} aria-label="주 메뉴">
         <TabButton active={activeTab === 'history'} label="지난" icon="history" onClick={() => switchTab('history')} />
         <TabButton active={activeTab === 'templates'} label={isRecipeBookEnabled ? '보관함' : '즐겨찾기'} icon="star" onClick={() => switchTab('templates')} />
         <TabButton active={activeTab === 'home'} label="홈" icon="home" onClick={() => switchTab('home')} />
