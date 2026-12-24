@@ -45,8 +45,9 @@ import {
 import { FoodIcon, UiIcon } from './components/CrayonIcon';
 import type { UiIconName } from './components/CrayonIcon';
 import { IconPicker } from './components/IconPicker';
+import { crayonUiReady, preloadFoodIcons } from './lib/crayon-images';
 import { getFoodIcon } from './lib/food-icon';
-import { MenuIconContext, pickedIcon, resolveMainMenuIcon, useMenuIcon } from './lib/menu-icon';
+import { MenuIconContext, pickedIcon, resolveMainMenuIcon, resolveMenuIcon, useMenuIcon } from './lib/menu-icon';
 import type { MenuIconMap } from './lib/menu-icon';
 import { getMenuDisplay, joinMenuNames, splitMenuNames, toMenuRowsInput } from './lib/menu-rows';
 import { getPushStatus, notifyHouseholdPush, registerPushSubscription } from './lib/push';
@@ -210,6 +211,7 @@ function inviteLink(code: string) {
 function App() {
   const [isAuthed, setIsAuthed] = useState(false);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
+  const [isUiReady, setIsUiReady] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -467,6 +469,18 @@ function App() {
   }, []);
 
   useEffect(() => {
+    crayonUiReady.then(() => setIsUiReady(true));
+  }, []);
+
+  // 로그인할 때 키보드 때문에 밀려 올라간 화면을 맨 위로 되돌린다.
+  useEffect(() => {
+    if (!isAuthed) return undefined;
+    window.scrollTo(0, 0);
+    const timer = window.setTimeout(() => window.scrollTo(0, 0), 350);
+    return () => window.clearTimeout(timer);
+  }, [isAuthed]);
+
+  useEffect(() => {
     if (!isAuthed || !currentProfile || !currentHousehold) return;
     setMemos([]);
     setMemoReminders([]);
@@ -617,6 +631,17 @@ function App() {
     return Array.from(mealsById.values());
   }, [meals, monthMeals]);
 
+  useEffect(() => {
+    const menuNames = [...calendarMeals, ...templates].flatMap((menu) => (
+      'slot' in menu && menu.slot === 'snack' ? [] : splitMenuNames(menu.menu_name)
+    ));
+    const snackNames = calendarMeals.filter((meal) => meal.slot === 'snack').map((meal) => meal.menu_name);
+    preloadFoodIcons([
+      ...menuNames.map((name) => resolveMenuIcon(menuIcons, name)),
+      ...snackNames.map((name) => resolveMenuIcon(menuIcons, name, 'snack')),
+    ]);
+  }, [calendarMeals, templates, menuIcons]);
+
   const todayMeals = useMemo(() => {
     return calendarMeals
       .filter((meal) => meal.meal_date === selectedDate && meal.slot !== 'snack')
@@ -700,6 +725,7 @@ function App() {
   async function handleLogin(event: FormEvent) {
     event.preventDefault();
     try {
+      (document.activeElement as HTMLElement | null)?.blur();
       await signIn(email, password);
       const profile = await getCurrentProfile();
       if (!profile?.display_name) {
@@ -1532,7 +1558,7 @@ function App() {
     switchTab('write');
   }
 
-  if (isAuthLoading) {
+  if (isAuthLoading || !isUiReady) {
     return (
       <main className="auth-shell">
         <section className="login-card">
