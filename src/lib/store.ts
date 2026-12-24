@@ -549,7 +549,7 @@ export async function scheduleMemoReminder(input: {
   remindAt: string;
 }) {
   const client = requireSupabase();
-  const { error } = await client
+  const { data, error } = await client
     .from('memo_reminders')
     .insert({
       memo_id: input.memoId,
@@ -557,9 +557,36 @@ export async function scheduleMemoReminder(input: {
       sender_id: input.senderId,
       remind_at: input.remindAt,
       status: 'pending',
-    });
-
+    })
+    .select('id')
+    .single();
   if (error) throw error;
+
+  // 시간을 바꾼 경우, 새 예약이 저장된 뒤에 예전 예약을 지운다.
+  const { error: deleteError } = await client
+    .from('memo_reminders')
+    .delete()
+    .eq('memo_id', input.memoId)
+    .eq('status', 'pending')
+    .neq('id', data.id);
+  if (deleteError) throw deleteError;
+}
+
+export async function cancelMemoReminder(memoId: string) {
+  const { error } = await requireSupabase()
+    .from('memo_reminders')
+    .delete()
+    .eq('memo_id', memoId)
+    .eq('status', 'pending');
+  if (error) throw error;
+}
+
+/** 알림을 켠 가족의 id. 확인할 수 없으면 null을 돌려준다. */
+export async function fetchPushReadyUserIds(householdId: string): Promise<string[] | null> {
+  const { data, error } = await requireSupabase()
+    .rpc('household_push_ready', { target_household_id: householdId });
+  if (error) return null;
+  return (data || []) as string[];
 }
 
 export async function deleteMemo(memoId: string) {

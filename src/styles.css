@@ -1293,10 +1293,21 @@ input::-webkit-date-and-time-value {
   overflow-wrap: anywhere;
 }
 
+.reminder-target {
+  color: var(--blue);
+  font-size: 17px;
+  line-height: 1.35;
+}
+
 .reminder-options {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.reminder-options button.active {
+  --pill: var(--pill-blue);
+  color: var(--blue);
 }
 
 .reminder-custom {

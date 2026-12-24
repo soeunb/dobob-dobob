@@ -11,6 +11,7 @@ import {
 } from './lib/date';
 import {
   createHousehold,
+  cancelMemoReminder,
   deleteMeal,
   deleteMemo,
   deleteMemos,
@@ -23,6 +24,7 @@ import {
   fetchMemoReminders,
   fetchMenuIcons,
   fetchProfiles,
+  fetchPushReadyUserIds,
   fetchRecipes,
   fetchTemplates,
   getCurrentProfile,
@@ -50,7 +52,15 @@ import { getFoodIcon } from './lib/food-icon';
 import { MenuIconContext, pickedIcon, resolveMainMenuIcon, resolveMenuIcon, useMenuIcon } from './lib/menu-icon';
 import type { MenuIconMap } from './lib/menu-icon';
 import { getMenuDisplay, joinMenuNames, splitMenuNames, toMenuRowsInput } from './lib/menu-rows';
-import { getPushStatus, notifyHouseholdPush, registerPushSubscription } from './lib/push';
+import {
+  getPushStatus,
+  needsHomeScreenForPush,
+  notifyHouseholdPush,
+  registerPushSubscription,
+  removePushSubscription,
+  sendTestPush,
+  syncPushSubscription,
+} from './lib/push';
 import { logToHq } from './lib/log-to-hq';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import {
@@ -244,6 +254,7 @@ function App() {
   const [editing, setEditing] = useState<MealMission | null>(null);
   const [input, setInput] = useState<MealInput>(defaultInput);
   const [memoBody, setMemoBody] = useState('');
+  const [pushReadyUserIds, setPushReadyUserIds] = useState<string[] | null>(null);
   const [pushStatus, setPushStatus] = useState(() => getPushStatus());
   const [householdName, setHouseholdName] = useState('');
   const [householdNameDraft, setHouseholdNameDraft] = useState('');
@@ -893,11 +904,36 @@ function App() {
     }
   }
 
+  // 앱을 다시 설치했거나 계정을 바꿨으면 알림 받을 기기를 새로 등록한다.
+  useEffect(() => {
+    if (!isAuthed || !householdId) return;
+    syncPushSubscription()
+      .catch((error) => console.error('[dobob push] sync failed', error))
+      .then(() => fetchPushReadyUserIds(householdId))
+      .then(setPushReadyUserIds)
+      .catch((error) => console.error('[dobob push] ready check failed', error));
+  }, [isAuthed, householdId]);
+
+  async function handleTestPush() {
+    try {
+      const sent = await sendTestPush(householdId);
+      setMessage(sent > 0 ? '알림을 보냈어요. 잠시 뒤 폰에 떠요.' : '받을 기기가 없어요. 알림을 먼저 켜주세요.');
+    } catch (error) {
+      console.error('[dobob push] test failed', error);
+      setMessage('알림을 보내지 못했어요. 알림 설정을 확인해주세요.');
+    }
+  }
+
+  async function handleSignOut() {
+    await removePushSubscription().catch((error) => console.error('[dobob push] remove failed', error));
+    await signOut();
+  }
+
   async function handleEnablePush() {
     try {
       await registerPushSubscription();
       setPushStatus(getPushStatus());
-      setMessage('알림을 켰어요. 새 식사와 메모를 받을 수 있어요.');
+      setMessage('알림을 켰어요. 가족이 남긴 메모를 알려드릴게요.');
       setIsNotificationOpen(false);
     } catch (error) {
       console.error('[dobob push] subscribe failed', error);
@@ -952,7 +988,7 @@ function App() {
   }
 
   async function handleLogout() {
-    await signOut();
+    await handleSignOut();
     setCurrentProfile(null);
     setCurrentHousehold(null);
     setIsAuthed(false);
@@ -1280,9 +1316,9 @@ function App() {
     setMessage('지난 식사를 불러왔어요. 날짜와 시간대만 살짝 고쳐 저장해보세요.');
   }
 
-  async function handleAddMemo() {
+  async function handleAddMemo(): Promise<FridgeMemo | null> {
     const body = memoBody.trim();
-    if (!body) return;
+    if (!body) return null;
 
     if (!currentProfile || !currentHousehold) {
       console.error('[dobob memo] missing auth or household', {
@@ -1291,7 +1327,7 @@ function App() {
         householdId,
       });
       setMessage('로그인과 가족방 정보를 확인해주세요.');
-      return;
+      return null;
     }
 
     try {
@@ -1318,7 +1354,8 @@ function App() {
       });
       setMemoBody('');
       setMessage('메모를 남겼어요');
-      await refresh(Math.max(memos.length + 1, MEMO_PAGE_SIZE));
+      void refresh(Math.max(memos.length + 1, MEMO_PAGE_SIZE));
+      return savedMemo;
     } catch (error) {
       console.error('[dobob memo] add:failed', {
         error,
@@ -1340,6 +1377,7 @@ function App() {
         }),
       });
       setMessage('메모를 남기지 못했어요');
+      return null;
     }
   }
 
@@ -1512,6 +1550,10 @@ function App() {
       setMessage('로그인과 가족방 정보를 확인해주세요.');
       return false;
     }
+    if (new Date(remindAt).getTime() <= Date.now()) {
+      setMessage('지난 시간이에요. 앞으로 올 시간으로 골라주세요.');
+      return false;
+    }
 
     try {
       await scheduleMemoReminder({
@@ -1531,6 +1573,19 @@ function App() {
         householdId,
       });
       setMessage(error instanceof Error ? error.message : '알림을 예약하지 못했어요.');
+      return false;
+    }
+  }
+
+  async function handleCancelMemoReminder(memo: FridgeMemo) {
+    try {
+      await cancelMemoReminder(memo.id);
+      setMemoReminders((prev) => prev.filter((reminder) => reminder.memo_id !== memo.id));
+      setMessage('알림 예약을 취소했어요.');
+      return true;
+    } catch (error) {
+      console.error('[dobob memo] cancel reminder failed', error);
+      setMessage('알림 예약을 취소하지 못했어요.');
       return false;
     }
   }
@@ -1668,7 +1723,7 @@ function App() {
             className="auth-switch"
             type="button"
             onClick={async () => {
-              await signOut();
+              await handleSignOut();
               setCurrentProfile(null);
               setCurrentHousehold(null);
               setIsAuthed(false);
@@ -1700,7 +1755,7 @@ function App() {
             <button
               type="button"
               onClick={async () => {
-                await signOut();
+                await handleSignOut();
                 setCurrentProfile(null);
                 setCurrentHousehold(null);
                 setIsAuthed(false);
@@ -1734,7 +1789,9 @@ function App() {
                 : pushStatus === 'denied'
                   ? '알림 권한이 꺼져 있어요. 브라우저 설정에서 다시 켜주세요.'
                   : pushStatus === 'unsupported'
-                    ? '이 브라우저는 메모 알림을 지원하지 않아요.'
+                    ? needsHomeScreenForPush()
+                      ? '아이폰은 홈 화면에 추가한 도밥도밥에서 알림을 켤 수 있어요.'
+                      : '이 브라우저는 메모 알림을 지원하지 않아요.'
                     : '메모에 예약한 알림을 받을 수 있어요.'}
             </p>
             {pushStatus !== 'granted' && pushStatus !== 'unsupported' && pushStatus !== 'missing-key' && (
@@ -1954,6 +2011,9 @@ function App() {
             currentName={currentProfile?.display_name || ''}
             onUpdate={handleUpdateMemo}
             onScheduleReminder={handleScheduleMemoReminder}
+            onCancelReminder={handleCancelMemoReminder}
+            partners={profiles.filter((profile) => profile.id !== currentProfile?.id)}
+            pushReadyUserIds={pushReadyUserIds}
             onDelete={handleDeleteMemo}
             hasMore={hasMoreMemos}
             isLoadingMore={isMemoLoading}
@@ -2267,7 +2327,7 @@ function App() {
                 <button type="button" onClick={handleEnablePush} disabled={pushStatus === 'granted'}>
                   {pushStatus === 'granted' ? '알림 켜짐' : '알림 켜기'}
                 </button>
-                <button type="button" onClick={() => setMessage('알림 테스트 기능은 준비 중이에요.')}>알림 테스트</button>
+                <button type="button" onClick={handleTestPush}>알림 테스트</button>
               </div>
             </section>
 
@@ -2558,6 +2618,9 @@ function FridgeMemoBoard({
   currentName,
   onUpdate,
   onScheduleReminder,
+  onCancelReminder,
+  partners,
+  pushReadyUserIds,
   onDelete,
   hasMore,
   isLoadingMore,
@@ -2576,11 +2639,15 @@ function FridgeMemoBoard({
   memoBody: string;
   setMemoBody: (value: string) => void;
   onSubmit: (event: FormEvent) => void;
-  onAdd: () => void;
+  onAdd: () => Promise<FridgeMemo | null>;
   authorName: (authorId?: string | null) => string;
   currentName: string;
   onUpdate: (memo: FridgeMemo, text: string) => Promise<boolean>;
   onScheduleReminder: (memo: FridgeMemo, remindAt: string) => Promise<boolean>;
+  onCancelReminder: (memo: FridgeMemo) => Promise<boolean>;
+  partners: Profile[];
+  /** 알림을 켠 가족. 아직 확인할 수 없으면 null */
+  pushReadyUserIds: string[] | null;
   onDelete: (memo: FridgeMemo) => void;
   hasMore: boolean;
   isLoadingMore: boolean;
@@ -2655,11 +2722,13 @@ function FridgeMemoBoard({
   function reminderBadge(memoId: string) {
     const reminder = reminders.find((item) => item.memo_id === memoId && item.status === 'pending');
     if (!reminder) return '';
+    const remindAt = new Date(reminder.remind_at);
+    const isToday = remindAt.toDateString() === new Date().toDateString();
     return new Intl.DateTimeFormat('ko-KR', {
-      hour: '2-digit',
+      ...(isToday ? {} : { month: 'long', day: 'numeric' }),
+      hour: 'numeric',
       minute: '2-digit',
-      hour12: false,
-    }).format(new Date(reminder.remind_at));
+    }).format(remindAt);
   }
 
   async function saveReminder(remindAt: string) {
@@ -2673,7 +2742,28 @@ function FridgeMemoBoard({
 
   function openReminderSheet(memo: FridgeMemo) {
     setReminderMemo(memo);
-    setCustomReminderAt(toLocalDateTimeValue(new Date()));
+    const reminder = reminders.find((item) => item.memo_id === memo.id && item.status === 'pending');
+    setCustomReminderAt(toLocalDateTimeValue(reminder
+      ? new Date(reminder.remind_at)
+      : new Date(Date.now() + 60 * 60 * 1000)));
+  }
+
+  /** 메모를 남기고 바로 알림 시간을 고른다. */
+  async function addMemoWithReminder() {
+    const memo = await onAdd();
+    if (memo) openReminderSheet(memo);
+  }
+
+  function reminderTargetText() {
+    if (partners.length === 0) return '가족방에 다른 가족이 들어오면 알림을 보낼 수 있어요.';
+    const names = partners.map((partner) => `${partner.display_name}님`).join(', ');
+    if (!pushReadyUserIds) return `${names}에게 보내요.`;
+    const offNames = partners
+      .filter((partner) => !pushReadyUserIds.includes(partner.id))
+      .map((partner) => `${partner.display_name}님`);
+    return offNames.length > 0
+      ? `아직 ${offNames.join(', ')} 폰에 알림이 꺼져 있어요. 그 폰에서 설정 탭의 알림 켜기를 눌러야 받아요.`
+      : `${names} 폰으로 알림이 가요.`;
   }
 
   function closeReminderSheet() {
@@ -2734,6 +2824,16 @@ function FridgeMemoBoard({
             placeholder="예: 우유 사 오기"
             aria-label="메모"
           />
+          <button
+            className="memo-quick-add-button"
+            type="button"
+            aria-label="메모 남기고 알림 예약"
+            title="메모 남기고 알림 예약"
+            disabled={!memoBody.trim()}
+            onClick={addMemoWithReminder}
+          >
+            <UiIcon name="bell" />
+          </button>
           <button className="memo-quick-add-button" type="submit" aria-label="메모 추가">
             <UiIcon name="plus" />
           </button>
@@ -2860,14 +2960,15 @@ function FridgeMemoBoard({
               <h3>언제 알림을 보낼까요?</h3>
             </div>
             <p className="reminder-preview">{reminderMemo.text}</p>
+            <p className="reminder-target">{reminderTargetText()}</p>
             <div className="reminder-options">
-              <button type="button" onClick={() => setCustomReminderAt(presetReminder(18))}>
-                오늘 오후 6시
+              <button className={customReminderAt === presetReminder(18) ? 'active' : ''} type="button" onClick={() => setCustomReminderAt(presetReminder(18))}>
+                {new Date().getHours() < 18 ? '오늘' : '내일'} 오후 6시
               </button>
-              <button type="button" onClick={() => setCustomReminderAt(presetReminder(21))}>
-                오늘 오후 9시
+              <button className={customReminderAt === presetReminder(21) ? 'active' : ''} type="button" onClick={() => setCustomReminderAt(presetReminder(21))}>
+                {new Date().getHours() < 21 ? '오늘' : '내일'} 오후 9시
               </button>
-              <button type="button" onClick={() => setCustomReminderAt(presetReminder(9, 1))}>
+              <button className={customReminderAt === presetReminder(9, 1) ? 'active' : ''} type="button" onClick={() => setCustomReminderAt(presetReminder(9, 1))}>
                 내일 오전 9시
               </button>
             </div>
@@ -2880,8 +2981,18 @@ function FridgeMemoBoard({
               />
             </label>
             <div className="reminder-sheet-actions">
+              {reminderBadge(reminderMemo.id) && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (await onCancelReminder(reminderMemo)) closeReminderSheet();
+                  }}
+                >
+                  예약 취소
+                </button>
+              )}
               <button type="button" onClick={closeReminderSheet}>
-                취소
+                닫기
               </button>
               <button type="button" onClick={() => customReminderAt && saveReminder(customReminderAt)} disabled={!customReminderAt}>
                 알림 예약
