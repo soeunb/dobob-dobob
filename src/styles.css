@@ -1276,18 +1276,6 @@ input::-webkit-date-and-time-value {
   background: var(--line) top center / 100% 8px no-repeat;
 }
 
-.favorite-sheet-list button > div {
-  display: grid;
-  min-width: 0;
-}
-
-.favorite-sheet-list small {
-  overflow: hidden;
-  color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .reminder-preview {
   color: var(--muted);
   overflow-wrap: anywhere;
@@ -1450,25 +1438,32 @@ input::-webkit-date-and-time-value {
   cursor: pointer;
 }
 
-.template-copy {
+.favorite-summary {
   display: grid;
   flex: 1;
-  justify-items: start;
-  gap: 5px;
+  gap: 3px;
   min-width: 0;
 }
 
-.template-copy > span {
+.favorite-summary .menu-names {
+  gap: 4px 14px;
   font-size: 20px;
   line-height: 1.25;
-  overflow-wrap: anywhere;
 }
 
-.template-copy small {
+.favorite-menus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.favorite-summary small {
   display: -webkit-box;
   overflow: hidden;
   color: var(--muted);
   line-height: 1.3;
+  overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
