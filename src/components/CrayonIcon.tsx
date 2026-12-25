@@ -22,7 +22,13 @@ export type UiIconName =
   | 'prev'
   | 'search'
   | 'star-off'
-  | 'star-on';
+  | 'star-on'
+  | 'storage-freezer'
+  | 'storage-freezer-off'
+  | 'storage-fridge'
+  | 'storage-fridge-off'
+  | 'storage-room'
+  | 'storage-room-off';
 
 export function UiIcon({ name, size = 24 }: { name: UiIconName; size?: number }) {
   return (

@@ -135,10 +135,7 @@ img {
 }
 
 .meal-slot-badge,
-.storage-chip,
 .segmented button,
-.option-row button,
-.composition-storage-buttons button,
 .favorite-mini-button,
 .pick-icon-button,
 .composition-add-button,
@@ -673,8 +670,7 @@ input::-webkit-date-and-time-value {
   font-size: 16px;
 }
 
-.meal-slot-badge,
-.storage-chip {
+.meal-slot-badge {
   --pill-height: 30px;
   padding: 0 13px;
   font-size: 16px;
@@ -700,24 +696,32 @@ input::-webkit-date-and-time-value {
 }
 
 .storage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--muted);
+  font-size: 17px;
 }
 
-.storage-chip.freezer {
-  --pill: var(--pill-blue);
+.storage-chip[data-storage='fridge'],
+.storage-buttons button.active[data-storage='fridge'] {
+  color: var(--green);
+}
+
+.storage-chip[data-storage='freezer'],
+.storage-buttons button.active[data-storage='freezer'] {
   color: var(--blue);
 }
 
-.storage-chip.fridge {
-  --pill: var(--pill-green);
-  color: var(--green);
+.storage-buttons button.active[data-storage='room'] {
+  color: var(--ink);
 }
 
 .storage-chips {
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 6px 12px;
 }
 
 .card-actions,
@@ -1021,7 +1025,7 @@ input::-webkit-date-and-time-value {
 
 .meal-form label,
 .login-form label,
-.option-row {
+.snack-storage {
   display: grid;
   gap: 6px;
   font-size: 18px;
@@ -1094,33 +1098,6 @@ input::-webkit-date-and-time-value {
   text-overflow: ellipsis;
 }
 
-.option-row > div {
-  display: flex;
-  gap: 8px;
-}
-
-.option-row button {
-  flex: 1;
-  color: var(--muted);
-}
-
-.option-row button.active,
-.composition-storage-buttons button.active {
-  --pill: var(--pill-green);
-  color: var(--green);
-}
-
-.option-row button.active[data-value='freezer'],
-.composition-storage-buttons button.active[data-value='freezer'] {
-  --pill: var(--pill-blue);
-  color: var(--blue);
-}
-
-.option-row button.active[data-value='room'] {
-  --pill: var(--pill-yellow);
-  color: var(--ink);
-}
-
 .composition-add-button {
   --pill: var(--pill-red);
   color: var(--red);
@@ -1168,17 +1145,40 @@ input::-webkit-date-and-time-value {
   font-size: 18px;
 }
 
-.composition-storage-buttons {
+.storage-buttons {
   display: flex;
   flex: none;
-  gap: 4px;
 }
 
-.composition-storage-buttons button {
-  --pill-height: 40px;
-  padding: 0 11px;
+.storage-buttons button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  width: 42px;
+  height: 48px;
   color: var(--muted);
-  font-size: 16px;
+  font-size: 14px;
+  line-height: 1.15;
+}
+
+.storage-buttons button.active img {
+  animation: storage-pop 0.28s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@keyframes storage-pop {
+  from {
+    transform: scale(0.7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .storage-buttons button.active img {
+    animation: none;
+  }
+}
+
+.snack-storage .storage-buttons {
+  gap: 18px;
 }
 
 .composition-remove-button {
