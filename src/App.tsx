@@ -51,7 +51,7 @@ import { getFoodIcon } from './lib/food-icon';
 import { MenuIconContext, pickedIcon, resolveMainMenuIcon, resolveMenuIcon, useMenuIcon } from './lib/menu-icon';
 import type { MenuIconMap } from './lib/menu-icon';
 import { favoriteMenuNames, favoriteNote, groupFavorites, isSameMenuSet } from './lib/favorites';
-import { getMenuDisplay, joinMenuNames, splitMenuNames, toMenuRowsInput } from './lib/menu-rows';
+import { addMenuComments, getMenuDisplay, joinMenuNames, splitMenuNames, toMenuRowsInput } from './lib/menu-rows';
 import {
   getPushStatus,
   needsHomeScreenForPush,
@@ -2442,9 +2442,10 @@ function MealCard({
   const menuIcon = useMenuIcon();
   if (!meal) return null;
 
-  const { rows, sharedStorage } = slot === 'snack'
-    ? { rows: [{ name: meal.menu_name, storage_tags: meal.items.flatMap((item) => item.storage_tags) }], sharedStorage: [] }
+  const { rows, comments, sharedStorage } = slot === 'snack'
+    ? { rows: [{ name: meal.menu_name, storage_tags: meal.items.flatMap((item) => item.storage_tags) }], comments: [], sharedStorage: [] }
     : getMenuDisplay(meal.menu_name, meal.items);
+  const note = addMenuComments(meal.note, comments);
 
   return (
     <article className={`meal-card tone-${slot}`}>
@@ -2482,7 +2483,7 @@ function MealCard({
         ))}
       </div>
       <StorageChips values={sharedStorage} />
-      {meal.note && <p className="meal-note">{meal.note}</p>}
+      {note && <p className="meal-note">{note}</p>}
     </article>
   );
 }
