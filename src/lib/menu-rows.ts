@@ -12,7 +12,7 @@ export function splitMenuNames(menuName: string) {
 }
 
 /** "닭봉2개", "무나물!!!"을 "닭봉", "무나물"과 같은 메뉴로 보기 위한 비교용 이름 */
-function comparableName(name: string) {
+export function comparableName(name: string) {
   return name.replace(/\s/g, '').replace(/\d.*$/, '').replace(/[!~.?]+$/, '');
 }
 

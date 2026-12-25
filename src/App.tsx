@@ -16,7 +16,6 @@ import {
   deleteMemo,
   deleteMemos,
   deleteMenuIcon,
-  deleteTemplate,
   deleteTemplates,
   fetchMeals,
   fetchMemos,
@@ -51,6 +50,7 @@ import { crayonUiReady, preloadFoodIcons } from './lib/crayon-images';
 import { getFoodIcon } from './lib/food-icon';
 import { MenuIconContext, pickedIcon, resolveMainMenuIcon, resolveMenuIcon, useMenuIcon } from './lib/menu-icon';
 import type { MenuIconMap } from './lib/menu-icon';
+import { favoriteMenuNames, favoriteNote, groupFavorites, isSameMenuSet } from './lib/favorites';
 import { getMenuDisplay, joinMenuNames, splitMenuNames, toMenuRowsInput } from './lib/menu-rows';
 import {
   getPushStatus,
@@ -191,7 +191,10 @@ function compactMealInput(input: MealInput, menuName: string): MealInput {
 function filterTemplatesByName(templates: MenuTemplate[], query: string) {
   const normalizedQuery = query.trim().toLowerCase();
   if (!normalizedQuery) return templates;
-  return templates.filter((template) => template.menu_name.toLowerCase().includes(normalizedQuery));
+  return templates.filter((template) => (
+    [...favoriteMenuNames(template), template.menu_name, template.note]
+      .some((text) => text.toLowerCase().includes(normalizedQuery))
+  ));
 }
 
 const storageOptions: Array<{ value: StorageTag; label: string }> = [
@@ -720,15 +723,23 @@ function App() {
   );
   const isFavoritesPaneVisible = !isRecipeBookEnabled || archiveTab === 'favorites';
   const isRecipePaneVisible = isRecipeBookEnabled && archiveTab === 'recipes';
+  const favoriteGroups = useMemo(() => groupFavorites(templates), [templates]);
+  const favorites = useMemo(() => favoriteGroups.map((group) => group.template), [favoriteGroups]);
   const filteredTemplates = useMemo(
-    () => filterTemplatesByName(templates, favoriteSearchQuery),
-    [favoriteSearchQuery, templates],
+    () => filterTemplatesByName(favorites, favoriteSearchQuery),
+    [favoriteSearchQuery, favorites],
   );
 
   function findFavoriteByMenuName(menuName: string) {
     const normalizedName = menuName.trim();
     if (!normalizedName) return undefined;
-    return templates.find((template) => template.menu_name.trim() === normalizedName);
+    return templates.find((template) => template.menu_name.trim() === normalizedName)
+      || favorites.find((template) => isSameMenuSet(template.menu_name, normalizedName));
+  }
+
+  /** 화면에 하나로 묶여 보이는 즐겨찾기들의 id. 하나만 지우면 똑같은 것이 다시 나타난다. */
+  function favoriteGroupIds(templateId: string) {
+    return favoriteGroups.find((group) => group.ids.includes(templateId))?.ids || [templateId];
   }
 
   async function handleLogin(event: FormEvent) {
@@ -1209,9 +1220,10 @@ function App() {
     try {
       if (existingTemplate) {
         const previousTemplates = templates;
-        setTemplates((prev) => prev.filter((template) => template.id !== existingTemplate.id));
+        const idsToDelete = favoriteGroupIds(existingTemplate.id);
+        setTemplates((prev) => prev.filter((template) => !idsToDelete.includes(template.id)));
         try {
-          await deleteTemplate(existingTemplate.id);
+          await deleteTemplates(idsToDelete);
           setMessage('즐겨찾기를 해제했어요');
           await refresh();
         } catch (deleteError) {
@@ -1240,9 +1252,12 @@ function App() {
   }
 
   async function handleDeleteTemplate(template: MenuTemplate) {
-    if (!confirm('이 즐겨찾기를 삭제할까요?')) return;
+    const idsToDelete = favoriteGroupIds(template.id);
+    if (!confirm(idsToDelete.length > 1
+      ? `똑같은 즐겨찾기가 ${idsToDelete.length}개 있어요. 모두 삭제할까요?`
+      : '이 즐겨찾기를 삭제할까요?')) return;
     try {
-      await deleteTemplate(template.id);
+      await deleteTemplates(idsToDelete);
       setMessage('즐겨찾기를 해제했어요');
       await refresh();
     } catch (error) {
@@ -1269,14 +1284,14 @@ function App() {
 
   function toggleAllTemplates() {
     setSelectedTemplateIds((prev) => (
-      prev.length === templates.length ? [] : templates.map((template) => template.id)
+      prev.length === favorites.length ? [] : favorites.map((template) => template.id)
     ));
   }
 
   async function handleDeleteSelectedTemplates() {
     if (selectedTemplateIds.length === 0) return;
     if (!confirm('선택한 항목을 삭제할까요?')) return;
-    const idsToDelete = selectedTemplateIds;
+    const idsToDelete = selectedTemplateIds.flatMap(favoriteGroupIds);
     const previousTemplates = templates;
     try {
       setTemplates((prev) => prev.filter((template) => !idsToDelete.includes(template.id)));
@@ -1903,7 +1918,7 @@ function App() {
                               {dateMeals.length > 0 ? dateMeals.map((meal) => (
                                 <span className={`calendar-week-meal tone-${meal.slot}`} key={meal.id}>
                                   <span className="calendar-week-slot">{slotLabel[meal.slot]}</span>
-                                  <MenuNames menuName={meal.menu_name} iconSize={28} />
+                                  <MenuNames names={splitMenuNames(meal.menu_name)} iconSize={28} />
                                 </span>
                               )) : (
                                 <span className="calendar-week-empty">등록 없음</span>
@@ -2036,7 +2051,7 @@ function App() {
           <MealForm
             input={input}
             editing={editing}
-            templates={templates}
+            templates={favorites}
             setInput={setInput}
             onSubmit={handleSubmit}
             isSubmitting={isSubmitting}
@@ -2130,7 +2145,7 @@ function App() {
                 <strong>{selectedTemplateIds.length}개 선택됨</strong>
                 <div className="memo-select-actions">
                   <button type="button" onClick={toggleAllTemplates}>
-                    {selectedTemplateIds.length === templates.length ? '전체 해제' : '전체 선택'}
+                    {selectedTemplateIds.length === favorites.length ? '전체 해제' : '전체 선택'}
                   </button>
                   <button type="button" className="danger" disabled={selectedTemplateIds.length === 0} onClick={handleDeleteSelectedTemplates}>
                     삭제
@@ -2161,7 +2176,6 @@ function App() {
                     key={template.id}
                     template={template}
                     onApply={() => applyTemplate(template)}
-                    onEdit={() => applyTemplate(template)}
                     onDelete={() => handleDeleteTemplate(template)}
                     isSelectMode={isTemplateSelectMode}
                     isSelected={selectedTemplateIds.includes(template.id)}
@@ -2476,7 +2490,6 @@ function MealCard({
 function TemplateCard({
   template,
   onApply,
-  onEdit,
   onDelete,
   isSelectMode,
   isSelected,
@@ -2484,15 +2497,11 @@ function TemplateCard({
 }: {
   template: MenuTemplate;
   onApply: () => void;
-  onEdit: () => void;
   onDelete: () => void;
   isSelectMode: boolean;
   isSelected: boolean;
   onToggleSelect: () => void;
 }) {
-  const templateStorageValues = template.storage_tags && template.storage_tags.length > 0
-    ? template.storage_tags
-    : template.items.flatMap((item) => item.storage_tags);
   const handleCardClick = () => {
     if (isSelectMode) {
       onToggleSelect();
@@ -2519,23 +2528,32 @@ function TemplateCard({
           {isSelected ? '✓' : ''}
         </span>
       )}
-      <div className="template-copy">
-        <MenuNames menuName={template.menu_name} iconSize={40} />
-        {templateStorageValues.length > 0
-          ? <StorageChips values={templateStorageValues} />
-          : <small>{template.note || '자주 쓰는 메뉴'}</small>}
-      </div>
+      <FavoriteSummary template={template} />
       {!isSelectMode && (
         <div className="template-actions">
-          <button type="button" onClick={(event) => { event.stopPropagation(); onEdit(); }} aria-label="즐겨찾기 수정">
-            <UiIcon name="act-edit" size={23} />
-          </button>
           <button type="button" onClick={(event) => { event.stopPropagation(); onDelete(); }} aria-label="즐겨찾기 삭제">
             <UiIcon name="act-trash" size={23} />
           </button>
         </div>
       )}
     </article>
+  );
+}
+
+/** 즐겨찾기 한 줄. 메뉴마다 그림과 이름을 보여주고, 메뉴 이름에 없는 내용만 아래에 덧붙인다. */
+function FavoriteSummary({ template }: { template: MenuTemplate }) {
+  const note = favoriteNote(template);
+  const storageValues = template.storage_tags?.length
+    ? template.storage_tags
+    : template.items.flatMap((item) => item.storage_tags);
+  return (
+    <div className="favorite-summary">
+      <div className="favorite-menus">
+        <MenuNames names={favoriteMenuNames(template)} iconSize={38} />
+        <StorageChips values={storageValues} />
+      </div>
+      {note && <small>{note}</small>}
+    </div>
   );
 }
 
@@ -3148,10 +3166,7 @@ function MealForm({
                 )}
                 {filteredFavoriteSheetTemplates.map((template) => (
                   <button type="button" key={template.id} onClick={() => applyFavorite(template)}>
-                    <div>
-                      <MenuNames menuName={template.menu_name} iconSize={34} />
-                      <small>{template.note || template.items.map((item) => item.name).filter(Boolean).join(', ') || '자주 쓰는 메뉴'}</small>
-                    </div>
+                    <FavoriteSummary template={template} />
                   </button>
                 ))}
               </div>
@@ -3281,7 +3296,7 @@ function MealForm({
           <div className="suggestions">
             {suggestions.map((template) => (
               <button type="button" key={template.id} onClick={() => onTemplate(template)}>
-                {splitMenuNames(template.menu_name).join(', ')}
+                {favoriteMenuNames(template).join(', ')}
               </button>
             ))}
           </div>
@@ -3371,11 +3386,11 @@ function TabButton({
 }
 
 /** 메뉴를 그림과 이름으로 하나씩 이어서 보여준다. */
-function MenuNames({ menuName, iconSize }: { menuName: string; iconSize: number }) {
+function MenuNames({ names, iconSize }: { names: string[]; iconSize: number }) {
   const menuIcon = useMenuIcon();
   return (
     <span className="menu-names">
-      {splitMenuNames(menuName).map((name, index) => (
+      {names.map((name, index) => (
         <span className="menu-name" key={index}>
           <FoodIcon icon={menuIcon(name)} size={iconSize} />
           <span>{name}</span>
