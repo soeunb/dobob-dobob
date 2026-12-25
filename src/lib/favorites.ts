@@ -28,22 +28,28 @@ export function favoriteNote(template: MenuTemplate) {
   return addMenuComments(words.every((word) => names.has(word)) ? '' : note, comments);
 }
 
-/** 이 즐겨찾기에만 적힌 정보. 메모, 메뉴별 보관 위치, 준비법, 양 */
+/** 이 즐겨찾기에만 적힌 정보. 메모, 준비법, 양 */
 function favoriteDetails(template: MenuTemplate) {
   return new Set([
     favoriteNote(template),
-    ...(template.storage_tags || []),
     ...template.items.flatMap((item) => (
-      [...item.storage_tags, ...item.prep_tags, item.location, item.prep, item.amount]
+      [...item.prep_tags, item.location, item.prep, item.amount]
         .filter(Boolean)
         .map((detail) => `${comparableName(item.name)}:${detail}`)
     )),
   ].filter(Boolean));
 }
 
+function storageCount(template: MenuTemplate) {
+  return template.items.reduce((count, item) => count + item.storage_tags.length, 0)
+    || template.storage_tags?.length
+    || 0;
+}
+
 /**
  * 똑같은 즐겨찾기를 하나로 묶는다. 저장된 기록은 지우지 않는다.
- * 메모나 보관 위치가 서로 다르면 가려지는 내용이 생기므로 따로 보여준다.
+ * 메모가 서로 다르면 가려지는 내용이 생기므로 따로 보여준다.
+ * 보관 위치는 목록에 보이지 않으니, 그것만 다르면 보관 위치가 더 많이 적힌 것을 대표로 쓴다.
  */
 export function groupFavorites(templates: MenuTemplate[]): FavoriteGroup[] {
   const groups: Array<FavoriteGroup & { key: string; details: Set<string>; order: number }> = [];
@@ -55,7 +61,11 @@ export function groupFavorites(templates: MenuTemplate[]): FavoriteGroup[] {
       details: favoriteDetails(template),
     }))
     // 정보가 많은 것이 대표가 되게 먼저 본다.
-    .sort((a, b) => b.details.size - a.details.size || a.order - b.order);
+    .sort((a, b) => (
+      b.details.size - a.details.size
+      || storageCount(b.template) - storageCount(a.template)
+      || a.order - b.order
+    ));
 
   candidates.forEach(({ template, order, key, details }) => {
     const group = groups.find((item) => (

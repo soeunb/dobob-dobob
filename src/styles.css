@@ -1462,13 +1462,6 @@ input::-webkit-date-and-time-value {
   line-height: 1.25;
 }
 
-.favorite-menus {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .favorite-summary small {
   display: -webkit-box;
   overflow: hidden;
