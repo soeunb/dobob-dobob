@@ -2583,18 +2583,13 @@ function TemplateCard({
   );
 }
 
-/** 즐겨찾기 한 줄. 메뉴마다 그림과 이름을 보여주고, 메뉴 이름에 없는 내용만 아래에 덧붙인다. */
+/** 즐겨찾기 한 줄. 메뉴마다 그림과 이름을 보여주고, 메뉴 이름에 없는 내용만 아래에 덧붙인다.
+ * 보관 위치는 어느 메뉴 것인지 알 수 없어서 여기서는 빼고, 불러온 뒤 메뉴마다 보여준다. */
 function FavoriteSummary({ template }: { template: MenuTemplate }) {
   const note = favoriteNote(template);
-  const storageValues = template.storage_tags?.length
-    ? template.storage_tags
-    : template.items.flatMap((item) => item.storage_tags);
   return (
     <div className="favorite-summary">
-      <div className="favorite-menus">
-        <MenuNames names={favoriteMenuNames(template)} iconSize={38} />
-        <StorageChips values={storageValues} />
-      </div>
+      <MenuNames names={favoriteMenuNames(template)} iconSize={38} />
       {note && <small>{note}</small>}
     </div>
   );
