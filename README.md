@@ -74,6 +74,21 @@ VITE_SUPABASE_ANON_KEY=your-anon-key
 - [src/styles.css](./src/styles.css): 모바일 우선 메모 보드 스타일
 - [supabase/schema.sql](./supabase/schema.sql): 테이블, RLS 정책, 트리거
 
+## 메모 알림(푸시) 설정
+
+메모에 시간을 정하면 그 시간에 다른 가족의 폰으로 알림을 보냅니다. 처음 한 번만 설정합니다.
+
+```bash
+npm run setup:push
+```
+
+알림 열쇠를 만들어 Supabase에 넣고 Edge Function 두 개(`send-push`, `process-memo-reminders`)를 배포합니다. 끝나면 화면 안내대로 두 가지를 직접 합니다.
+
+1. Vercel 환경변수에 `VITE_VAPID_PUBLIC_KEY`를 추가하고 다시 배포
+2. 만들어진 `setup-push.local.sql`을 Supabase SQL Editor에서 실행 (비밀 값이 있어 git에는 올라가지 않음)
+
+그다음 가족 모두 홈 화면에 추가한 앱의 설정 탭에서 "알림 켜기"를 누릅니다. 아이폰은 iOS 16.4 이상이 필요하고, 사파리 탭에서는 켤 수 없습니다.
+
 ## Dobab HQ log bridge
 
 Save failures are sent to Dobab HQ through the Supabase Edge Function `log-to-hq`.

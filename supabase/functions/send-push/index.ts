@@ -1,8 +1,8 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2';
 import webPush from 'npm:web-push@3.6.7';
 
 type PushRequest = {
-  kind: 'mission_created' | 'memo_created' | 'memo_reminder';
+  kind: 'mission_created' | 'memo_created' | 'memo_reminder' | 'test';
   household_id: string;
   title: string;
   body: string;
@@ -21,6 +21,13 @@ function jsonResponse(body: unknown, status = 200) {
     status,
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   });
+}
+
+/** 앱을 지웠거나 알림을 끈 기기는 404, 410으로 답한다. */
+function isExpiredSubscription(result: PromiseSettledResult<unknown>) {
+  if (result.status !== 'rejected') return false;
+  const statusCode = (result.reason as { statusCode?: number })?.statusCode;
+  return statusCode === 404 || statusCode === 410;
 }
 
 Deno.serve(async (req) => {
@@ -64,9 +71,12 @@ Deno.serve(async (req) => {
     if (memberError) throw memberError;
 
     const allowedTargets = new Set((members || []).map((member) => member.user_id));
-    const targetIds = (payload.target_user_ids?.length
-      ? payload.target_user_ids
-      : [...allowedTargets]).filter((userId) => userId !== userData.user.id && allowedTargets.has(userId));
+    // 테스트 알림은 버튼을 누른 사람의 폰으로만 보낸다.
+    const targetIds = payload.kind === 'test'
+      ? [userData.user.id]
+      : (payload.target_user_ids?.length
+        ? payload.target_user_ids
+        : [...allowedTargets]).filter((userId) => userId !== userData.user.id && allowedTargets.has(userId));
 
     if (targetIds.length === 0) return jsonResponse({ sent: 0 });
 
@@ -99,6 +109,19 @@ Deno.serve(async (req) => {
         message,
       ),
     ));
+
+    results.forEach((result) => {
+      if (result.status === 'rejected') {
+        console.error('[send-push] push failed', (result.reason as { statusCode?: number })?.statusCode, String(result.reason));
+      }
+    });
+
+    const expiredIds = (subscriptions || [])
+      .filter((_, index) => isExpiredSubscription(results[index]))
+      .map((subscription) => subscription.id);
+    if (expiredIds.length > 0) {
+      await admin.from('push_subscriptions').delete().in('id', expiredIds);
+    }
 
     return jsonResponse({
       sent: results.filter((result) => result.status === 'fulfilled').length,
