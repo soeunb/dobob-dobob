@@ -199,8 +199,8 @@ function filterTemplatesByName(templates: MenuTemplate[], query: string) {
 }
 
 const storageOptions: Array<{ value: StorageTag; label: string }> = [
-  { value: 'freezer', label: '냉동' },
   { value: 'fridge', label: '냉장' },
+  { value: 'freezer', label: '냉동' },
   { value: 'room', label: '실온' },
 ];
 /** 손이 살짝 흔들린 정도로는 하단 메뉴 크기가 바뀌지 않게 하는 거리(px) */
@@ -3274,22 +3274,14 @@ function MealForm({
                       aria-label={`메뉴 ${index + 1}`}
                       enterKeyHint="next"
                     />
-                    <div className="composition-storage-buttons" role="group" aria-label={`메뉴 ${index + 1} 보관 위치`}>
-                      {compositionStorageOptions.map((option) => (
-                        <button
-                          type="button"
-                          key={option.value}
-                          data-value={option.value}
-                          className={item.storage_tags.includes(option.value) ? 'active' : ''}
-                          aria-pressed={item.storage_tags.includes(option.value)}
-                          onClick={() => updateItem(index, {
-                            storage_tags: toggleItemValue(item.storage_tags, option.value),
-                          })}
-                        >
-                          {option.label}
-                        </button>
-                      ))}
-                    </div>
+                    <StorageButtons
+                      label={`메뉴 ${index + 1} 보관 위치`}
+                      options={compositionStorageOptions}
+                      values={item.storage_tags}
+                      onToggle={(value) => updateItem(index, {
+                        storage_tags: toggleItemValue(item.storage_tags, value),
+                      })}
+                    />
                     {menuRows.length > 1 && (
                       <button className="composition-remove-button" type="button" onClick={() => removeItem(index)} aria-label={`메뉴 ${index + 1} 삭제`}>
                         <UiIcon name="act-trash" size={22} />
@@ -3343,13 +3335,15 @@ function MealForm({
           </div>
         )}
         {input.slot === 'snack' && (
-          <OptionRow
-            title="보관위치"
-            groupName="storage-simple"
-            options={storageOptions}
-            values={storageValues}
-            onToggle={setSimpleStorage}
-          />
+          <div className="snack-storage">
+            <span>보관위치</span>
+            <StorageButtons
+              label="보관위치"
+              options={storageOptions}
+              values={storageValues}
+              onToggle={setSimpleStorage}
+            />
+          </div>
         )}
         <label>
           메모
@@ -3363,39 +3357,36 @@ function MealForm({
   );
 }
 
-function OptionRow<T extends string>({
-  title,
-  groupName,
+/** 고른 보관 위치만 색이 들어온다. */
+function StorageButtons({
+  label,
   options,
   values,
   onToggle,
 }: {
-  title: string;
-  groupName: string;
-  options: Array<{ value: T; label: string }>;
-  values: T[];
-  onToggle: (value: T) => void;
+  label: string;
+  options: typeof storageOptions;
+  values: StorageTag[];
+  onToggle: (value: StorageTag) => void;
 }) {
   return (
-    <div className="option-row">
-      <span>{title}</span>
-      <div>
-        {options.map(({ value: optionValue, label }) => (
+    <div className="storage-buttons" role="group" aria-label={label}>
+      {options.map((option) => {
+        const isActive = values.includes(option.value);
+        return (
           <button
             type="button"
-            key={`${groupName}-${optionValue}`}
-            data-value={optionValue}
-            className={values.includes(optionValue) ? 'active' : ''}
-            aria-pressed={values.includes(optionValue)}
-            onClick={(event) => {
-              event.preventDefault();
-              onToggle(optionValue);
-            }}
+            key={option.value}
+            data-storage={option.value}
+            className={isActive ? 'active' : ''}
+            aria-pressed={isActive}
+            onClick={() => onToggle(option.value)}
           >
-            {label}
+            <UiIcon name={isActive ? `storage-${option.value}` : `storage-${option.value}-off`} size={28} />
+            {option.label}
           </button>
-        ))}
-      </div>
+        );
+      })}
     </div>
   );
 }
@@ -3442,13 +3433,14 @@ function MenuNames({ names, iconSize }: { names: string[]; iconSize: number }) {
 }
 
 function StorageChips({ values }: { values: StorageTag[] }) {
-  const uniqueValues = Array.from(new Set(values));
-  if (uniqueValues.length === 0) return null;
+  const selectedOptions = storageOptions.filter((option) => values.includes(option.value));
+  if (selectedOptions.length === 0) return null;
   return (
     <span className="storage-chips" aria-label="보관 위치">
-      {uniqueValues.map((value) => (
-        <span className={`storage-chip ${value}`} key={value}>
-          {storageOptions.find((option) => option.value === value)?.label}
+      {selectedOptions.map((option) => (
+        <span className="storage-chip" data-storage={option.value} key={option.value}>
+          <UiIcon name={`storage-${option.value}`} size={24} />
+          {option.label}
         </span>
       ))}
     </span>

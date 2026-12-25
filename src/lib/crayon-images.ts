@@ -48,6 +48,12 @@ const UI_IMAGES = [
   'search',
   'star-off',
   'star-on',
+  'storage-freezer',
+  'storage-freezer-off',
+  'storage-fridge',
+  'storage-fridge-off',
+  'storage-room',
+  'storage-room-off',
 ];
 
 // 참조를 들고 있어야 브라우저가 받아둔 그림을 버리지 않는다.
