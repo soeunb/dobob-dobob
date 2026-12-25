@@ -51,7 +51,8 @@ import { getFoodIcon } from './lib/food-icon';
 import { MenuIconContext, pickedIcon, resolveMainMenuIcon, resolveMenuIcon, useMenuIcon } from './lib/menu-icon';
 import type { MenuIconMap } from './lib/menu-icon';
 import { favoriteMenuNames, favoriteNote, groupFavorites, isSameMenuSet } from './lib/favorites';
-import { getMenuDisplay, joinMenuNames, splitMenuNames, toMenuRowsInput } from './lib/menu-rows';
+import { useBackStep } from './lib/back-steps';
+import { addMenuComments, getMenuDisplay, joinMenuNames, splitMenuNames, toMenuRowsInput } from './lib/menu-rows';
 import {
   getPushStatus,
   needsHomeScreenForPush,
@@ -206,6 +207,8 @@ const storageOptions: Array<{ value: StorageTag; label: string }> = [
 const NAV_TOGGLE_DISTANCE = 8;
 /** 맨 위 근처에서는 항상 큰 메뉴를 보여준다. */
 const NAV_EXPAND_TOP = 24;
+type AppTab = 'home' | 'write' | 'history' | 'templates' | 'family' | 'settings';
+
 const menuPlaceholders = ['예: 닭봉', '예: 미역국', '예: 시금치나물'];
 const compositionStorageOptions = storageOptions.filter((option) => option.value !== 'room');
 const mealSlots: MealSlot[] = ['breakfast', 'lunch', 'dinner'];
@@ -251,9 +254,14 @@ function App() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [currentProfile, setCurrentProfile] = useState<Profile | null>(null);
   const [currentHousehold, setCurrentHousehold] = useState<Household | null>(null);
-  const [activeTab, setActiveTab] = useState<'home' | 'write' | 'history' | 'templates' | 'family' | 'settings'>('home');
+  const [activeTab, setActiveTab] = useState<AppTab>('home');
+  /** 등록 화면에 들어오기 전 탭과 스크롤 위치. 뒤로 가면 보던 자리로 돌아간다. */
+  const [writeOrigin, setWriteOrigin] = useState<{ tab: Exclude<AppTab, 'write'>; scrollY: number }>({ tab: 'home', scrollY: 0 });
+  const openedInputRef = useRef('');
   const [selectedDate, setSelectedDate] = useState(todayKey());
   const [calendarView, setCalendarView] = useState<'day' | 'week' | 'month'>('day');
+  /** 주간이나 월간에서 날짜를 눌러 들어왔으면, 뒤로 갈 때 돌아갈 보기 */
+  const [returnView, setReturnView] = useState<'week' | 'month' | null>(null);
   const [editing, setEditing] = useState<MealMission | null>(null);
   const [input, setInput] = useState<MealInput>(defaultInput);
   const [memoBody, setMemoBody] = useState('');
@@ -601,7 +609,35 @@ function App() {
     return profiles.find((profile) => profile.id === authorId)?.display_name || '';
   }
 
-  function switchTab(tab: 'home' | 'write' | 'history' | 'templates' | 'family' | 'settings') {
+  const baseTab = activeTab === 'write' ? writeOrigin.tab : activeTab;
+  useBackStep(baseTab === 'home' && calendarView === 'day' && returnView !== null, () => {
+    if (returnView) selectCalendarView(returnView);
+  });
+  useBackStep(baseTab !== 'home', () => switchTab('home'));
+  useBackStep(activeTab === 'write', () => {
+    if (JSON.stringify(input) !== openedInputRef.current && !confirm('적던 내용은 저장되지 않아요. 나갈까요?')) return false;
+    setEditing(null);
+    setInput({ ...defaultInput });
+    switchTab(writeOrigin.tab, writeOrigin.scrollY);
+    return true;
+  });
+  useBackStep(isTemplateSelectMode, cancelTemplateSelectMode);
+  useBackStep(isMemoSelectMode, cancelMemoSelection);
+
+  // 등록 화면을 열었을 때의 내용을 기억해서, 적은 게 있을 때만 나갈지 물어본다.
+  useEffect(() => {
+    if (activeTab === 'write') openedInputRef.current = JSON.stringify(input);
+  }, [activeTab]);
+
+  function selectCalendarView(view: 'day' | 'week' | 'month') {
+    setCalendarView(view);
+    setReturnView(null);
+  }
+
+  function switchTab(tab: AppTab, scrollTop = 0) {
+    if (tab === 'write' && activeTab !== 'write') {
+      setWriteOrigin({ tab: activeTab, scrollY: window.scrollY });
+    }
     setActiveTab(tab);
     bottomNavRef.current?.classList.remove('is-compact');
     if (tab === 'templates') {
@@ -611,7 +647,7 @@ function App() {
       setSelectedTemplateIds([]);
     }
     window.requestAnimationFrame(() => {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: scrollTop, behavior: scrollTop > 0 ? 'auto' : 'smooth' });
     });
   }
 
@@ -702,6 +738,7 @@ function App() {
 
   function selectCalendarDate(dateKey: string) {
     setSelectedDate(dateKey);
+    setReturnView(calendarView === 'day' ? null : calendarView);
     setCalendarView('day');
   }
 
@@ -1622,7 +1659,12 @@ function App() {
       menuName: template.menu_name,
       itemCount: template.items.length,
     });
-    setInput(toMenuRowsInput(templateToInput(template, { meal_date: input.meal_date, slot: input.slot })));
+    // 전에 수정하던 식사를 덮어쓰지 않게, 항상 새 식사로 불러온다.
+    setEditing(null);
+    setInput(toMenuRowsInput(templateToInput(template, {
+      meal_date: selectedDate,
+      slot: input.slot === 'snack' ? 'breakfast' : input.slot,
+    })));
     switchTab('write');
   }
 
@@ -1831,7 +1873,7 @@ function App() {
                   type="button"
                   role="tab"
                   aria-selected={calendarView === 'day'}
-                  onClick={() => setCalendarView('day')}
+                  onClick={() => selectCalendarView('day')}
                 >
                   일일
                 </button>
@@ -1840,7 +1882,7 @@ function App() {
                   type="button"
                   role="tab"
                   aria-selected={calendarView === 'week'}
-                  onClick={() => setCalendarView('week')}
+                  onClick={() => selectCalendarView('week')}
                 >
                   주간
                 </button>
@@ -1849,7 +1891,7 @@ function App() {
                   type="button"
                   role="tab"
                   aria-selected={calendarView === 'month'}
-                  onClick={() => setCalendarView('month')}
+                  onClick={() => selectCalendarView('month')}
                 >
                   월간
                 </button>
@@ -2442,9 +2484,10 @@ function MealCard({
   const menuIcon = useMenuIcon();
   if (!meal) return null;
 
-  const { rows, sharedStorage } = slot === 'snack'
-    ? { rows: [{ name: meal.menu_name, storage_tags: meal.items.flatMap((item) => item.storage_tags) }], sharedStorage: [] }
+  const { rows, comments, sharedStorage } = slot === 'snack'
+    ? { rows: [{ name: meal.menu_name, storage_tags: meal.items.flatMap((item) => item.storage_tags) }], comments: [], sharedStorage: [] }
     : getMenuDisplay(meal.menu_name, meal.items);
+  const note = addMenuComments(meal.note, comments);
 
   return (
     <article className={`meal-card tone-${slot}`}>
@@ -2482,7 +2525,7 @@ function MealCard({
         ))}
       </div>
       <StorageChips values={sharedStorage} />
-      {meal.note && <p className="meal-note">{meal.note}</p>}
+      {note && <p className="meal-note">{note}</p>}
     </article>
   );
 }
@@ -2684,6 +2727,7 @@ function FridgeMemoBoard({
   const [isInlineSaving, setIsInlineSaving] = useState(false);
   const [reminderMemo, setReminderMemo] = useState<FridgeMemo | null>(null);
   const [customReminderAt, setCustomReminderAt] = useState('');
+  useBackStep(reminderMemo !== null, closeReminderSheet);
 
   function bindLongPress(memoId: string) {
     let timer: number | undefined;
@@ -3059,6 +3103,8 @@ function MealForm({
   const iconKind = input.slot === 'snack' ? 'snack' : 'meal';
   const [iconPickerMenuName, setIconPickerMenuName] = useState<string | null>(null);
   const [isFavoriteSheetOpen, setIsFavoriteSheetOpen] = useState(false);
+  useBackStep(isFavoriteSheetOpen, () => setIsFavoriteSheetOpen(false));
+  useBackStep(iconPickerMenuName !== null, () => setIconPickerMenuName(null));
   const [favoriteSheetQuery, setFavoriteSheetQuery] = useState('');
   const filteredFavoriteSheetTemplates = useMemo(
     () => filterTemplatesByName(templates, favoriteSheetQuery),

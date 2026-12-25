@@ -25,29 +25,74 @@ function isWholeMenuItem(item: Pick<MealMissionItemInput, 'name'>, menuName: str
   return item.name.trim() === menuName.trim() && splitMenuNames(menuName).length > 1;
 }
 
-/** 저장된 이름과 구성을 메뉴 한 줄씩으로 합친다. 이름이 같은 구성의 보관 위치는 그 줄에 붙인다. */
-function toMenuRows<T extends MenuRow>(menuName: string, items: T[]): Array<MenuRow & Partial<T>> {
-  const restItems = items
-    .filter((item) => !isWholeMenuItem(item, menuName))
-    .flatMap((item) => {
-      const names = splitMenuNames(item.name);
-      return names.length > 1 ? names.map((name) => ({ ...item, name })) : [item];
-    });
-  const rows = splitMenuNames(menuName).map((name) => {
-    const itemIndex = restItems.findIndex((item) => isSameMenu(item.name, name));
-    if (itemIndex < 0) return { name, storage_tags: [] };
-    const [item] = restItems.splice(itemIndex, 1);
-    return { ...item, name };
-  });
-  return [...rows, ...restItems.filter((item) => item.name.trim())] as Array<MenuRow & Partial<T>>;
+/** "고기 싱싱고", "잡채(데우는 법은 메모)", "계란은 여보가"처럼 메뉴 이름 뒤에 말을 덧붙인 것 */
+function isMenuWithComment(text: string, menu: string) {
+  if (!text.startsWith(menu)) return false;
+  return /^(\s*\(|(은|는|이|가|을|를|도)?\s+\S)/.test(text.slice(menu.length));
 }
 
-/** 카드에 보여줄 메뉴 줄과, 어느 메뉴 것인지 알 수 없는 보관 위치 */
+/** "국물"과 "국뭍"처럼 받침 하나만 잘못 적은 것 */
+function isFinalConsonantTypo(a: string, b: string) {
+  if (a.length !== b.length || a.length < 2) return false;
+  const differences = [...a].flatMap((char, index) => (char === b[index] ? [] : [[char, b[index]]]));
+  if (differences.length !== 1) return false;
+  // 한글 글자는 첫소리와 가운뎃소리가 같으면 28개씩 이어서 놓여 있다.
+  const [first, second] = differences[0].map((char) => char.charCodeAt(0) - 0xac00);
+  return [first, second].every((code) => code >= 0 && code < 11172)
+    && Math.floor(first / 28) === Math.floor(second / 28);
+}
+
+/**
+ * 저장된 이름과 구성을 메뉴 한 줄씩으로 합친다. 같은 메뉴의 보관 위치는 그 줄에 붙이고,
+ * 이름 뒤에 덧붙인 말은 사라지지 않게 comments로 돌려준다.
+ */
+function toMenuRows<T extends MenuRow>(menuName: string, items: T[]) {
+  const comments: string[] = [];
+  const names = splitMenuNames(menuName);
+  const rows: Array<MenuRow & Partial<T>> = names.map((name) => ({ name, storage_tags: [] } as unknown as MenuRow & Partial<T>));
+  const extraRows: Array<MenuRow & Partial<T>> = [];
+
+  items
+    .filter((item) => item.name.trim() && !isWholeMenuItem(item, menuName))
+    .flatMap((item) => {
+      const itemNames = splitMenuNames(item.name);
+      return itemNames.length > 1 ? itemNames.map((name) => ({ ...item, name })) : [item];
+    })
+    .forEach((item) => {
+      const itemName = item.name.trim();
+      let index = names.findIndex((name) => name === itemName);
+      if (index < 0) index = names.findIndex((name) => isSameMenu(name, itemName));
+      if (index < 0) {
+        index = names.findIndex((name) => isMenuWithComment(itemName, name));
+        if (index >= 0) comments.push(itemName);
+      }
+      if (index < 0) index = names.findIndex((name) => isFinalConsonantTypo(name, itemName));
+      if (index < 0) {
+        extraRows.push(item);
+        return;
+      }
+      rows[index] = {
+        ...item,
+        ...rows[index],
+        storage_tags: Array.from(new Set([...rows[index].storage_tags, ...item.storage_tags])),
+      };
+    });
+
+  return { rows: [...rows, ...extraRows], comments };
+}
+
+/** 메뉴 이름 뒤에 덧붙인 말을 메모에 잇는다. 이미 메모에 있으면 다시 적지 않는다. */
+export function addMenuComments(note: string, comments: string[]) {
+  return [note.trim(), ...comments.filter((comment) => !note.includes(comment))].filter(Boolean).join(' / ');
+}
+
+/** 카드에 보여줄 메뉴 줄, 덧붙인 말, 어느 메뉴 것인지 알 수 없는 보관 위치 */
 export function getMenuDisplay(menuName: string, items: MenuRow[]) {
   const sharedStorage: StorageTag[] = items
     .filter((item) => isWholeMenuItem(item, menuName) || !item.name.trim())
     .flatMap((item) => item.storage_tags);
-  return { rows: toMenuRows(menuName, items) as MenuRow[], sharedStorage };
+  const { rows, comments } = toMenuRows(menuName, items);
+  return { rows: rows as MenuRow[], comments, sharedStorage };
 }
 
 /** 저장된 식사를 메뉴를 한 줄씩 적는 폼에 맞게 바꾼다. */
@@ -57,12 +102,13 @@ export function toMenuRowsInput(input: MealInput): MealInput {
   if (input.items.some((item) => isWholeMenuItem(item, input.menu_name))) {
     return { ...input, menu_name: joinMenuNames(input.items) };
   }
-  const items = toMenuRows(input.menu_name, input.items).map((row) => ({
+  const { rows, comments } = toMenuRows(input.menu_name, input.items);
+  const items = rows.map((row) => ({
     location: '',
     prep: '',
     prep_tags: [],
     amount: '',
     ...row,
   }));
-  return { ...input, items, menu_name: joinMenuNames(items) };
+  return { ...input, items, menu_name: joinMenuNames(items), note: addMenuComments(input.note, comments) };
 }

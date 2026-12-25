@@ -1,5 +1,5 @@
 import type { MenuTemplate } from '../types';
-import { comparableName, getMenuDisplay, splitMenuNames } from './menu-rows';
+import { addMenuComments, comparableName, getMenuDisplay, splitMenuNames } from './menu-rows';
 
 /** 목록에 하나로 보여줄 즐겨찾기와, 내용이 같아서 함께 묶인 즐겨찾기의 id */
 export type FavoriteGroup = { template: MenuTemplate; ids: string[] };
@@ -19,12 +19,13 @@ export function isSameMenuSet(a: string, b: string) {
 
 /** 메뉴 이름만 다시 적은 메모("국물")는 위에 이미 보이므로 보여주지 않는다. */
 export function favoriteNote(template: MenuTemplate) {
+  const { rows, comments } = getMenuDisplay(template.menu_name, template.items);
   const note = template.note.trim();
   // "5그램", "잡채 1. 데운다"처럼 이름 말고 다른 내용이 있으면 남겨야 하므로, 글자를 빼지 않고 비교한다.
   const plain = (text: string) => text.replace(/[\s!]/g, '');
-  const names = new Set(favoriteMenuNames(template).map(plain));
+  const names = new Set(rows.map((row) => plain(row.name)));
   const words = note.split(/[,+·\n]/).map(plain).filter(Boolean);
-  return words.every((word) => names.has(word)) ? '' : note;
+  return addMenuComments(words.every((word) => names.has(word)) ? '' : note, comments);
 }
 
 /** 이 즐겨찾기에만 적힌 정보. 메모, 메뉴별 보관 위치, 준비법, 양 */
