@@ -1527,7 +1527,7 @@ input::-webkit-date-and-time-value {
   color: var(--muted);
 }
 
-/* ---------- 가족방·설정 ---------- */
+/* ---------- 우리집·설정 ---------- */
 
 .utility-page {
   display: grid;
@@ -1714,7 +1714,7 @@ input::-webkit-date-and-time-value {
   font-size: 16px;
 }
 
-/* ---------- 로그인·가족방 시작 ---------- */
+/* ---------- 로그인·우리집 시작 ---------- */
 
 .auth-shell {
   display: grid;

@@ -519,7 +519,7 @@ function App() {
         return;
       }
 
-      setMessage('이미 다른 가족방에 참여 중이에요. 지금은 한 계정당 하나의 가족방만 사용할 수 있어요.');
+      setMessage('이미 다른 집에 참여 중이에요. 지금은 한 계정으로 한 집만 쓸 수 있어요.');
       return;
     }
 
@@ -848,7 +848,7 @@ function App() {
     event.preventDefault();
     const name = householdName.trim();
     if (!name) {
-      setMessage('가족방 이름을 입력해주세요.');
+      setMessage('우리집 이름을 입력해주세요.');
       return;
     }
 
@@ -859,7 +859,7 @@ function App() {
       setMessage('');
     } catch (error) {
       console.error(error);
-      setMessage(error instanceof Error ? error.message : '가족방을 만들지 못했어요.');
+      setMessage(error instanceof Error ? error.message : '우리집을 만들지 못했어요.');
     }
   }
 
@@ -888,7 +888,7 @@ function App() {
 
     const nextName = householdNameDraft.trim();
     if (!nextName) {
-      setMessage('가족방 이름을 입력해주세요.');
+      setMessage('우리집 이름을 입력해주세요.');
       return;
     }
 
@@ -908,10 +908,10 @@ function App() {
       });
       setHouseholdNameDraft(updatedHousehold.name);
       setIsEditingHouseholdName(false);
-      setMessage('가족방 이름을 수정했어요.');
+      setMessage('우리집 이름을 수정했어요.');
     } catch (error) {
       console.error('[dobob household] update name failed', error);
-      setMessage(error instanceof Error ? error.message : '가족방 이름을 수정하지 못했어요.');
+      setMessage(error instanceof Error ? error.message : '우리집 이름을 수정하지 못했어요.');
     } finally {
       setIsSavingHouseholdName(false);
     }
@@ -981,7 +981,7 @@ function App() {
     try {
       await registerPushSubscription();
       setPushStatus(getPushStatus());
-      setMessage('알림을 켰어요. 가족이 남긴 메모를 알려드릴게요.');
+      setMessage('알림을 켰어요. 우리집 메모 알림을 보내드릴게요.');
       setIsNotificationOpen(false);
     } catch (error) {
       console.error('[dobob push] subscribe failed', error);
@@ -1105,7 +1105,7 @@ function App() {
 
   async function submitMeal() {
     if (!currentProfile || !currentHousehold) {
-      setMessage('로그인과 가족방 정보를 확인해주세요.');
+      setMessage('로그인과 우리집 정보를 확인해주세요.');
       return;
     }
     const menuName = input.menu_name.trim();
@@ -1378,7 +1378,7 @@ function App() {
         hasHousehold: Boolean(currentHousehold),
         householdId,
       });
-      setMessage('로그인과 가족방 정보를 확인해주세요.');
+      setMessage('로그인과 우리집 정보를 확인해주세요.');
       return null;
     }
 
@@ -1544,7 +1544,7 @@ function App() {
     }
 
     if (!currentProfile || !currentHousehold) {
-      setMessage('로그인과 가족방 정보를 확인해주세요.');
+      setMessage('로그인과 우리집 정보를 확인해주세요.');
       return false;
     }
 
@@ -1599,7 +1599,7 @@ function App() {
 
   async function handleScheduleMemoReminder(memo: FridgeMemo, remindAt: string) {
     if (!currentProfile || !currentHousehold) {
-      setMessage('로그인과 가족방 정보를 확인해주세요.');
+      setMessage('로그인과 우리집 정보를 확인해주세요.');
       return false;
     }
     if (new Date(remindAt).getTime() <= Date.now()) {
@@ -1691,7 +1691,7 @@ function App() {
           </p>
           {pendingInviteCode && (
             <p className="invite-hint">
-              초대 링크 #{pendingInviteCode}로 들어왔어요. 로그인 후 자동으로 가족방에 참여해요.
+              초대 링크 #{pendingInviteCode}로 들어왔어요. 로그인하면 자동으로 참여해요.
             </p>
           )}
           <form onSubmit={authMode === 'login' ? handleLogin : handleSignUp} className="login-form">
@@ -1732,25 +1732,25 @@ function App() {
       <main className="auth-shell onboarding-shell">
         <section className="login-card">
           <FoodIcon className="app-mark-image" icon="onigiri" size={112} />
-          <p className="eyebrow">family board setup</p>
-          <h1 className="brand-title">가족방 시작하기</h1>
+          <p className="eyebrow">함께 쓰는 냉장고</p>
+          <h1 className="brand-title">우리집 시작하기</h1>
           <p className="login-copy">
-            {currentProfile?.display_name}님, 함께 쓸 냉장고 보드를 만들거나 초대코드로 참여해주세요.
+            {currentProfile?.display_name}님, 새로 만들거나 초대코드로 참여해주세요.
           </p>
           {pendingInviteCode && (
             <p className="invite-hint">
               {isJoiningInvite
-                ? `초대 링크 #${pendingInviteCode}로 가족방에 참여하는 중이에요.`
+                ? `초대 링크 #${pendingInviteCode}로 참여하는 중이에요.`
                 : `초대 링크 #${pendingInviteCode}로 참여할 준비가 됐어요.`}
             </p>
           )}
 
           <div className="onboarding-grid">
             <form className="login-form onboarding-card" onSubmit={handleCreateHousehold}>
-              <h2>가족방 만들기</h2>
-              <p>우리 집만의 식사와 메모가 따로 저장돼요.</p>
+              <h2>우리집 만들기</h2>
+              <p>식사와 메모를 함께 볼 공간을 만들어요.</p>
               <label>
-                가족방 이름
+                우리집 이름
                 <input
                   value={householdName}
                   onChange={(event) => setHouseholdName(event.target.value)}
@@ -1762,7 +1762,7 @@ function App() {
 
             <form className="login-form onboarding-card" onSubmit={handleJoinHousehold}>
               <h2>초대코드로 참여</h2>
-              <p>이미 만들어진 가족방에 들어가요.</p>
+              <p>초대받은 집에 들어가요.</p>
               <label>
                 초대코드
                 <input
@@ -2239,7 +2239,7 @@ function App() {
                 {recipes.length === 0 ? (
                   <div className="recipe-empty-card">
                     <strong>아직 저장된 레시피가 없어요</strong>
-                    <p>가족방 구성원이 함께 볼 레시피 보관함이에요. 링크 정리 기능은 다음 단계에서 붙일게요.</p>
+                    <p>우리집에서 함께 볼 레시피 보관함이에요. 링크 정리 기능은 다음 단계에서 붙일게요.</p>
                   </div>
                 ) : (
                   <div className="recipe-list">
@@ -2262,13 +2262,13 @@ function App() {
           <section className="utility-page family-page">
             <div className="utility-page-head">
               <p className="eyebrow">함께 쓰는 공간</p>
-              <h2>가족방</h2>
+              <h2>우리집</h2>
             </div>
 
             <section className="utility-card family-summary-card">
               <div className="household-name-block">
                 <div className="household-name-header">
-                  <span className="utility-label">가족방 이름</span>
+                  <span className="utility-label">우리집 이름</span>
                   {canEditHouseholdName && !isEditingHouseholdName && (
                     <button
                       className="inline-edit-button"
@@ -2287,7 +2287,7 @@ function App() {
                     <input
                       value={householdNameDraft}
                       onChange={(event) => setHouseholdNameDraft(event.target.value)}
-                      aria-label="가족방 이름"
+                      aria-label="우리집 이름"
                       disabled={isSavingHouseholdName}
                     />
                     <div>
@@ -2341,9 +2341,9 @@ function App() {
             <button
               className="quiet-danger-button"
               type="button"
-              onClick={() => setMessage('가족방 나가기 기능은 준비 중이에요.')}
+              onClick={() => setMessage('우리집 나가기 기능은 준비 중이에요.')}
             >
-              가족방 나가기
+              우리집 나가기
             </button>
           </section>
         )}
@@ -2456,7 +2456,7 @@ function App() {
         <TabButton active={activeTab === 'history'} label="지난" icon="history" onClick={() => switchTab('history')} />
         <TabButton active={activeTab === 'templates'} label={isRecipeBookEnabled ? '보관함' : '즐겨찾기'} icon="star" onClick={() => switchTab('templates')} />
         <TabButton active={activeTab === 'home'} label="홈" icon="home" onClick={() => switchTab('home')} />
-        <TabButton active={activeTab === 'family'} label="가족방" icon="family" onClick={() => switchTab('family')} />
+        <TabButton active={activeTab === 'family'} label="우리집" icon="family" onClick={() => switchTab('family')} />
         <TabButton active={activeTab === 'settings'} label="설정" icon="settings" onClick={() => switchTab('settings')} />
       </nav>
     </main>
@@ -2702,7 +2702,7 @@ function FridgeMemoBoard({
   onScheduleReminder: (memo: FridgeMemo, remindAt: string) => Promise<boolean>;
   onCancelReminder: (memo: FridgeMemo) => Promise<boolean>;
   partners: Profile[];
-  /** 알림을 켠 가족. 아직 확인할 수 없으면 null */
+  /** 알림을 켠 멤버. 아직 확인할 수 없으면 null */
   pushReadyUserIds: string[] | null;
   onDelete: (memo: FridgeMemo) => void;
   hasMore: boolean;
@@ -2812,7 +2812,7 @@ function FridgeMemoBoard({
   }
 
   function reminderTargetText() {
-    if (partners.length === 0) return '가족방에 다른 가족이 들어오면 알림을 보낼 수 있어요.';
+    if (partners.length === 0) return '다른 사람이 우리집에 들어오면 알림을 보낼 수 있어요.';
     const names = partners.map((partner) => `${partner.display_name}님`).join(', ');
     if (!pushReadyUserIds) return `${names}에게 보내요.`;
     const offNames = partners
