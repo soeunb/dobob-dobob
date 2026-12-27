@@ -1,6 +1,6 @@
 # 도밥도밥 작업 안내
 
-가족이 아이 식사, 간식, 냉장고 메모를 함께 보는 모바일 웹앱. React 18, Vite 5, TypeScript, Supabase, Vercel.
+같이 사는 사람끼리 식사, 간식, 냉장고 메모를 함께 보는 모바일 웹앱. 부부, 룸메이트, 부모와 자녀를 모두 포함하니 문구에서 관계를 정해두지 않는다. React 18, Vite 5, TypeScript, Supabase, Vercel.
 
 이 저장소는 Claude 앱(폰)과 맥북의 Claude Code가 번갈아 작업한다. 대화는 이어지지 않으니 `HANDOFF.md`로 인수인계한다.
 
