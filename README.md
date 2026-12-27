@@ -12,7 +12,7 @@
 - 지난 식사 보기
 - 자주 쓰는 메뉴 즐겨찾기 저장 및 자동완성
 - 메모 보드: 짧은 메모, 작성자, 시간 표시
-- 초대코드 기반 가족방 생성/참여
+- 초대코드 기반 우리집 생성/참여
 - 초대 링크 복사/공유 및 `/join/:inviteCode` 자동 참여
 - 냉동고/냉장고/실온, 전자레인지/에프/그냥 주기 태그
 - iPhone 홈 화면 추가용 Web App Manifest
@@ -36,29 +36,29 @@ VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=your-anon-key
 ```
 
-회원가입 화면에서 이메일, 비밀번호, 이름을 입력하면 Supabase Auth 계정이 생성되고, `handle_new_user` trigger와 앱의 `ensureProfile()` 보강 로직으로 `profiles` row가 자동 생성됩니다. `profiles.display_name`에는 회원가입 때 입력한 이름이 들어갑니다. 가입 직후에는 가족방이 없으므로 온보딩에서 새 가족방을 만들거나 초대 링크로 기존 가족방에 참여합니다.
+회원가입 화면에서 이메일, 비밀번호, 이름을 입력하면 Supabase Auth 계정이 생성되고, `handle_new_user` trigger와 앱의 `ensureProfile()` 보강 로직으로 `profiles` row가 자동 생성됩니다. `profiles.display_name`에는 회원가입 때 입력한 이름이 들어갑니다. 가입 직후에는 우리집이 없으므로 온보딩에서 새 우리집을 만들거나 초대 링크로 기존 집에 참여합니다.
 
 ## Supabase 연결
 
 1. Supabase 프로젝트를 만듭니다.
 2. Authentication에서 Email provider를 켜고, MVP 단계에서는 Confirm email을 OFF로 둡니다.
 3. SQL Editor에서 [supabase/schema.sql](./supabase/schema.sql)을 실행합니다.
-4. 회원가입 후 앱 온보딩에서 가족방을 만들면 `invite_code`가 자동 생성됩니다.
+4. 회원가입 후 앱 온보딩에서 우리집을 만들면 `invite_code`가 자동 생성됩니다.
 5. 다른 사용자는 초대 링크(`/join/:inviteCode`)를 열고 로그인한 뒤 자동으로 참여합니다.
 6. Vercel 환경변수에 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`를 등록합니다.
 
-`profiles`는 수동으로 insert하지 않습니다. 특정 사용자 2명을 고정하지 않고, 가입한 사용자는 각자 가족방을 만들거나 초대 링크로 다른 가족방에 참여할 수 있습니다.
+`profiles`는 수동으로 insert하지 않습니다. 특정 사용자 2명을 고정하지 않고, 가입한 사용자는 각자 우리집을 만들거나 초대 링크로 다른 집에 참여할 수 있습니다.
 
-같은 `household_members.household_id`에 속한 계정만 식사, 메모, 즐겨찾기를 함께 볼 수 있습니다. 같은 가족방 안에서는 모든 멤버가 등록/수정/삭제할 수 있고, 화면에는 `profiles.display_name`이 작성자로 표시됩니다.
+같은 `household_members.household_id`에 속한 계정만 식사, 메모, 즐겨찾기를 함께 볼 수 있습니다. 같은 집 안에서는 모든 멤버가 등록/수정/삭제할 수 있고, 화면에는 `profiles.display_name`이 작성자로 표시됩니다.
 
 핵심 테이블:
 
 - `profiles`: 사용자 이름
-- `households`: 가족방, 이름, 초대코드
-- `household_members`: 가족방 멤버십과 역할
+- `households`: 우리집, 이름, 초대코드
+- `household_members`: 우리집 멤버십과 역할
 - `meal_missions`: 메뉴 단위 식사 데이터
 - `meal_mission_items`: 식사 안의 준비 항목
-- `fridge_memos`, `menu_templates`: 가족방별 메모와 즐겨찾기
+- `fridge_memos`, `menu_templates`: 우리집별 메모와 즐겨찾기
 
 ## Vercel 배포
 
@@ -76,7 +76,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-key
 
 ## 메모 알림(푸시) 설정
 
-메모에 시간을 정하면 그 시간에 다른 가족의 폰으로 알림을 보냅니다. 처음 한 번만 설정합니다.
+메모에 시간을 정하면 그 시간에 같이 사는 사람의 폰으로 알림을 보냅니다. 처음 한 번만 설정합니다.
 
 ```bash
 npm run setup:push
@@ -87,7 +87,7 @@ npm run setup:push
 1. Vercel 환경변수에 `VITE_VAPID_PUBLIC_KEY`를 추가하고 다시 배포
 2. 만들어진 `setup-push.local.sql`을 Supabase SQL Editor에서 실행 (비밀 값이 있어 git에는 올라가지 않음)
 
-그다음 가족 모두 홈 화면에 추가한 앱의 설정 탭에서 "알림 켜기"를 누릅니다. 아이폰은 iOS 16.4 이상이 필요하고, 사파리 탭에서는 켤 수 없습니다.
+그다음 모두 홈 화면에 추가한 앱의 설정 탭에서 "알림 켜기"를 누릅니다. 아이폰은 iOS 16.4 이상이 필요하고, 사파리 탭에서는 켤 수 없습니다.
 
 ## Dobab HQ log bridge
 

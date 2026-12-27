@@ -16,7 +16,7 @@
 | 테이블 | 내용 |
 | --- | --- |
 | `profiles` | 사용자 이름 |
-| `households`, `household_members` | 가족방, 초대코드, 멤버 |
+| `households`, `household_members` | 우리집, 초대코드, 멤버 |
 | `meal_missions`, `meal_mission_items` | 식사와 그 안의 메뉴 |
 | `menu_templates`, `menu_template_items` | 즐겨찾기 |
 | `fridge_memos`, `memo_reminders` | 메모와 알림 시간 |
@@ -26,7 +26,7 @@
 
 ## 꼭 지킬 조건
 
-- 가족방 데이터는 그 방의 멤버만 볼 수 있다. DB의 RLS 정책으로 막고, 새 테이블에도 똑같이 적용한다.
+- 우리집 데이터는 그 집의 멤버만 볼 수 있다. DB의 RLS 정책으로 막고, 새 테이블에도 똑같이 적용한다.
 - 비밀 키는 Supabase에만 둔다. `VITE_`로 시작하는 값은 누구나 볼 수 있다.
 - DB는 `supabase/migrations`에 SQL을 추가해서 바꾼다. 기존 기록을 지우지 않는다.
 - 폭 320px 폰에서도 깨지지 않는다.
