@@ -71,7 +71,7 @@ export async function syncPushSubscription() {
   }
 }
 
-/** 로그아웃한 기기로 가족의 메모 알림이 가지 않게 한다. */
+/** 로그아웃한 기기로 우리집 메모 알림이 가지 않게 한다. */
 export async function removePushSubscription() {
   if (!supabase || getPushStatus() !== 'granted') return;
   const registration = await navigator.serviceWorker.getRegistration();

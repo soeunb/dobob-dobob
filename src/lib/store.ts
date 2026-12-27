@@ -291,7 +291,7 @@ export async function updateHouseholdName(householdId: string, name: string) {
   const client = requireSupabase();
   const trimmedName = name.trim();
   if (!trimmedName) {
-    throw new Error('가족방 이름을 입력해주세요.');
+    throw new Error('우리집 이름을 입력해주세요.');
   }
 
   const { data, error } = await client.rpc('update_household_name', {
@@ -581,7 +581,7 @@ export async function cancelMemoReminder(memoId: string) {
   if (error) throw error;
 }
 
-/** 알림을 켠 가족의 id. 확인할 수 없으면 null을 돌려준다. */
+/** 알림을 켠 멤버의 id. 확인할 수 없으면 null을 돌려준다. */
 export async function fetchPushReadyUserIds(householdId: string): Promise<string[] | null> {
   const { data, error } = await requireSupabase()
     .rpc('household_push_ready', { target_household_id: householdId });

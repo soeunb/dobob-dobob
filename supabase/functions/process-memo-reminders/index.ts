@@ -105,7 +105,9 @@ Deno.serve(async (req) => {
 
       const message = JSON.stringify({
         kind: 'memo_reminder',
-        title: `${sender?.display_name || '가족'}님이 남긴 메모를 확인해보세요`,
+        title: sender?.display_name
+          ? `${sender.display_name}님이 남긴 메모를 확인해보세요`
+          : '우리집 메모를 확인해보세요',
         body: memo.text,
         url: '/',
         source_id: memo.id,
