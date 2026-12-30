@@ -187,6 +187,11 @@ export async function signOut() {
   await client.auth.signOut();
 }
 
+/** 이 기기에서만 로그아웃한다. 계정이 이미 없어졌을 때 쓴다. */
+export async function signOutLocally() {
+  await requireSupabase().auth.signOut({ scope: 'local' });
+}
+
 export async function getCurrentProfile() {
   const client = requireSupabase();
   const { data: sessionData, error: sessionError } = await client.auth.getSession();
@@ -305,6 +310,29 @@ export async function createHousehold(name: string) {
 
   if (error) throw error;
   return data as Household;
+}
+
+/** 혼자 남은 집이라 나가면 기록이 모두 지워진다. 한 번 더 확인해야 한다. */
+export class LastMemberError extends Error {}
+
+function toMembershipError(error: { code?: string; message?: string }) {
+  if (error.message?.includes('LAST_MEMBER')) return new LastMemberError();
+  // 함수를 추가하는 SQL을 아직 실행하지 않은 경우
+  if (error.code === 'PGRST202') return new Error('아직 준비 중인 기능이에요.');
+  return error;
+}
+
+export async function leaveHousehold(householdId: string, deleteIfLast: boolean) {
+  const { error } = await requireSupabase().rpc('leave_household', {
+    target_household_id: householdId,
+    delete_if_last: deleteIfLast,
+  });
+  if (error) throw toMembershipError(error);
+}
+
+export async function deleteMyAccount(deleteIfLast: boolean) {
+  const { error } = await requireSupabase().rpc('delete_my_account', { delete_if_last: deleteIfLast });
+  if (error) throw toMembershipError(error);
 }
 
 export async function joinHousehold(inviteCode: string) {
