@@ -16,6 +16,7 @@ import {
   deleteMemo,
   deleteMemos,
   deleteMenuIcon,
+  deleteMyAccount,
   deleteTemplates,
   fetchMeals,
   fetchMemos,
@@ -29,12 +30,15 @@ import {
   getCurrentProfile,
   getSession,
   joinHousehold,
+  LastMemberError,
+  leaveHousehold,
   ensureProfile,
   saveMenuIcon,
   saveTemplate,
   scheduleMemoReminder,
   signIn,
   signOut,
+  signOutLocally,
   signUp,
   slotLabel,
   upsertMeal,
@@ -279,6 +283,7 @@ function App() {
   const [isJoiningInvite, setIsJoiningInvite] = useState(false);
   const [message, setMessage] = useState('');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [leaveRequest, setLeaveRequest] = useState<LeaveRequest | null>(null);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [hqTestStatus, setHqTestStatus] = useState('');
   const isSubmittingRef = useRef(false);
@@ -1043,6 +1048,49 @@ function App() {
     setIsMenuOpen(false);
   }
 
+  /** 우리집을 나가거나 탈퇴하기 전에, 기록이 어떻게 되는지 먼저 보여준다. */
+  function openLeaveRequest(kind: LeaveRequest['kind']) {
+    setLeaveRequest({ kind, isLast: Boolean(currentHousehold) && profiles.length === 1 });
+  }
+
+  async function handleConfirmLeave() {
+    if (!leaveRequest) return;
+    const { kind, isLast } = leaveRequest;
+    try {
+      if (kind === 'account') {
+        await deleteMyAccount(isLast);
+        await removePushSubscription().catch((error) => console.error('[dobob push] remove failed', error));
+        await signOutLocally();
+        setMessage('탈퇴했어요. 그동안 고마웠어요.');
+      } else if (currentHousehold) {
+        await leaveHousehold(currentHousehold.id, isLast);
+        setMessage('우리집에서 나왔어요.');
+      }
+      setLeaveRequest(null);
+      setCurrentHousehold(null);
+      setMeals([]);
+      setMonthMeals([]);
+      setMenuIcons({});
+      setTemplates([]);
+      setRecipes([]);
+      setProfiles([]);
+      setEditing(null);
+      setInput(defaultInput);
+      setActiveTab('home');
+    } catch (error) {
+      if (error instanceof LastMemberError) {
+        // 그 사이 다른 사람이 먼저 나갔다. 바뀐 내용을 보여주고 다시 묻는다.
+        setLeaveRequest({ kind, isLast: true });
+        return;
+      }
+      console.error('[dobob household] leave failed', error);
+      setLeaveRequest(null);
+      setMessage(error instanceof Error && error.message.includes('준비 중')
+        ? error.message
+        : kind === 'account' ? '탈퇴하지 못했어요. 잠시 후 다시 해주세요.' : '나가지 못했어요. 잠시 후 다시 해주세요.');
+    }
+  }
+
   async function handleHqLogTest(action: 'snack_save' | 'meal_save' | 'memo_create') {
     const labels = {
       snack_save: '간식 저장 실패',
@@ -1789,7 +1837,13 @@ function App() {
           >
             다른 계정으로 로그인
           </button>
+          <button className="auth-switch" type="button" onClick={() => openLeaveRequest('account')}>
+            회원 탈퇴
+          </button>
         </section>
+        {leaveRequest && (
+          <LeaveSheet request={leaveRequest} onClose={() => setLeaveRequest(null)} onConfirm={handleConfirmLeave} />
+        )}
       </main>
     );
   }
@@ -2341,7 +2395,7 @@ function App() {
             <button
               className="quiet-danger-button"
               type="button"
-              onClick={() => setMessage('우리집 나가기 기능은 준비 중이에요.')}
+              onClick={() => openLeaveRequest('household')}
             >
               우리집 나가기
             </button>
@@ -2448,10 +2502,16 @@ function App() {
                 로그아웃
               </button>
             </section>
+            <button className="quiet-danger-button" type="button" onClick={() => openLeaveRequest('account')}>
+              회원 탈퇴
+            </button>
           </section>
         )}
       </section>
 
+      {leaveRequest && (
+        <LeaveSheet request={leaveRequest} onClose={() => setLeaveRequest(null)} onConfirm={handleConfirmLeave} />
+      )}
       <nav className="bottom-nav" ref={bottomNavRef} aria-label="주 메뉴">
         <TabButton active={activeTab === 'history'} label="지난" icon="history" onClick={() => switchTab('history')} />
         <TabButton active={activeTab === 'templates'} label={isRecipeBookEnabled ? '보관함' : '즐겨찾기'} icon="star" onClick={() => switchTab('templates')} />
@@ -2461,6 +2521,55 @@ function App() {
       </nav>
     </main>
     </MenuIconContext.Provider>
+  );
+}
+
+type LeaveRequest = { kind: 'household' | 'account'; isLast: boolean };
+
+function LeaveSheet({
+  request,
+  onClose,
+  onConfirm,
+}: {
+  request: LeaveRequest;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const [isWorking, setIsWorking] = useState(false);
+  const isAccount = request.kind === 'account';
+  useBackStep(true, onClose);
+
+  async function confirm() {
+    setIsWorking(true);
+    await onConfirm();
+    setIsWorking(false);
+  }
+
+  return (
+    <div className="reminder-sheet-backdrop" onClick={isWorking ? undefined : onClose}>
+      <section
+        className="reminder-sheet leave-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="leave-sheet-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <h3 id="leave-sheet-title">{isAccount ? '정말 탈퇴할까요?' : '우리집에서 나갈까요?'}</h3>
+        {request.isLast ? (
+          <p className="leave-warning">지금 혼자 쓰고 있어서 식사, 간식, 메모, 즐겨찾기가 모두 지워져요. 되돌릴 수 없어요.</p>
+        ) : isAccount ? (
+          <p>이름과 이메일이 지워지고 되돌릴 수 없어요. 함께 쓰던 식사와 메모는 남은 사람이 계속 볼 수 있어요.</p>
+        ) : (
+          <p>식사와 메모는 남은 사람이 계속 볼 수 있어요. 초대코드가 있으면 다시 들어올 수 있어요.</p>
+        )}
+        <div className="reminder-sheet-actions">
+          <button type="button" onClick={onClose} disabled={isWorking}>취소</button>
+          <button type="button" onClick={confirm} disabled={isWorking}>
+            {isAccount ? '탈퇴하기' : request.isLast ? '모두 지우고 나가기' : '나가기'}
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }
 

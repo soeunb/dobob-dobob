@@ -954,6 +954,21 @@ input::-webkit-date-and-time-value {
 }
 
 .memo-inline-actions,
+.leave-sheet h3 {
+  font-size: 22px;
+}
+
+.leave-sheet p {
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.leave-sheet .leave-warning {
+  color: var(--red);
+}
+
 .reminder-sheet-actions {
   display: flex;
   justify-content: flex-end;
