@@ -57,6 +57,36 @@ function hasPersistableItemContent(item: ReturnType<typeof normalizeInputItem>) 
   );
 }
 
+type ItemTable = 'meal_mission_items' | 'menu_template_items';
+type SupabaseClientInstance = ReturnType<typeof requireSupabase>;
+
+async function insertItems(client: SupabaseClientInstance, table: ItemTable, rows: { id: string }[]) {
+  if (rows.length === 0) return;
+  const { error } = await client.from(table).insert(rows);
+  if (error) throw error;
+}
+
+/** 저장을 되돌릴 때 방금 넣은 항목만 지운다. 실패해도 다음 저장 때 정리된다. */
+async function deleteItemsById(client: SupabaseClientInstance, table: ItemTable, rows: { id: string }[]) {
+  if (rows.length === 0) return;
+  const { error } = await client.from(table).delete().in('id', rows.map((row) => row.id));
+  if (error) console.warn('[dobob items] rollback failed', { error, table });
+}
+
+/** 방금 넣은 항목만 남기고 옛 항목을 지운다. */
+async function deleteOldItems(
+  client: SupabaseClientInstance,
+  table: ItemTable,
+  parentKey: 'mission_id' | 'template_id',
+  parentId: string,
+  keep: { id: string }[],
+) {
+  let query = client.from(table).delete().eq(parentKey, parentId);
+  if (keep.length > 0) query = query.not('id', 'in', `(${keep.map((row) => row.id).join(',')})`);
+  const { error } = await query;
+  if (error) throw error;
+}
+
 export async function getSession() {
   const client = requireSupabase();
   const { data, error } = await client.auth.getSession();
@@ -366,106 +396,49 @@ export async function upsertMeal(householdId: string, input: MealInput, authorId
     payload,
     itemCount: items.length,
   });
-  console.log('[dobob meal] payload', payload);
-  let data: unknown;
-  let error: unknown;
-  let queryMode = '';
+  const toItemRows = (missionId: string) => items
+    .map((item, index) => ({ id: crypto.randomUUID(), mission_id: missionId, ...normalizeInputItem(item, index) }))
+    .filter(hasPersistableItemContent)
+    .filter((item) => item.name);
 
+  // 새 항목을 먼저 넣고, 모두 성공한 뒤에 옛 항목을 지운다. 중간에 끊겨도 있던 메뉴는 사라지지 않는다.
+  let mission: MealMission;
+  let savedItems: ReturnType<typeof toItemRows>;
   if (existingId) {
-    queryMode = 'update by id';
-    console.log('[dobob meal] query', {
-      table: 'meal_missions',
-      operation: 'update',
-      match: { id: existingId },
-      payload,
-    });
-    const result = await client
+    savedItems = toItemRows(existingId);
+    await insertItems(client, 'meal_mission_items', savedItems);
+    const { data, error } = await client
       .from('meal_missions')
       .update(payload)
       .eq('id', existingId)
       .select()
       .single();
-    data = result.data;
-    error = result.error;
+    if (error) {
+      await deleteItemsById(client, 'meal_mission_items', savedItems);
+      throw error;
+    }
+    mission = data as MealMission;
+    await deleteOldItems(client, 'meal_mission_items', 'mission_id', existingId, savedItems);
   } else {
-    queryMode = 'insert meal';
-    console.log('[dobob meal] query', {
-      table: 'meal_missions',
-      operation: 'insert',
-      payload,
-    });
-    const result = await client
+    const { data, error } = await client
       .from('meal_missions')
       .insert(payload)
       .select()
       .single();
-    data = result.data;
-    error = result.error;
-  }
-
-  if (error) {
-    console.log('[dobob meal] raw error', error);
-    console.error('[dobob meal] upsert:mission failed', {
-      error,
-      queryMode,
-      payload,
-      slot: payload.slot,
-      meal_type: (payload as Record<string, unknown>).meal_type,
-      category: (payload as Record<string, unknown>).category,
-      mission_type: (payload as Record<string, unknown>).mission_type,
-    });
-    throw error;
-  }
-
-  const mission = data as MealMission;
-  const normalizedItems = items
-    .map((item, index) => ({
-      mission_id: mission.id,
-      ...normalizeInputItem(item, index),
-    }))
-    .filter(hasPersistableItemContent)
-    .filter((item) => item.name);
-
-  const { error: deleteItemsError } = await client
-    .from('meal_mission_items')
-    .delete()
-    .eq('mission_id', mission.id);
-  if (deleteItemsError) {
-    console.warn('[dobob meal] upsert:delete items warning', {
-      error: deleteItemsError,
-      missionId: mission.id,
-    });
-  }
-
-  let savedItems = normalizedItems.map((item) => ({
-    id: crypto.randomUUID(),
-    mission_id: mission.id,
-    name: item.name,
-    location: item.location,
-    storage_tags: item.storage_tags,
-    prep: item.prep,
-    prep_tags: item.prep_tags,
-    amount: item.amount,
-    sort_order: item.sort_order,
-  }));
-
-  if (!deleteItemsError && normalizedItems.length > 0) {
-    const { error: insertItemsError } = await client
-      .from('meal_mission_items')
-      .insert(normalizedItems);
-    if (insertItemsError) {
-      console.warn('[dobob meal] upsert:insert items warning', {
-        error: insertItemsError,
-        missionId: mission.id,
-        items: normalizedItems,
-      });
+    if (error) throw error;
+    mission = data as MealMission;
+    savedItems = toItemRows(mission.id);
+    try {
+      await insertItems(client, 'meal_mission_items', savedItems);
+    } catch (itemsError) {
+      // 메뉴 없이 제목만 남은 식사를 치운다. 다시 저장하면 새로 만들어진다.
+      const { error: cleanupError } = await client.from('meal_missions').delete().eq('id', mission.id);
+      if (cleanupError) console.warn('[dobob meal] cleanup failed', { error: cleanupError, missionId: mission.id });
+      throw itemsError;
     }
   }
 
-  console.info('[dobob meal] upsert:done', {
-    missionId: mission.id,
-    itemCount: savedItems.length,
-  });
+  console.info('[dobob meal] upsert:done', { missionId: mission.id, itemCount: savedItems.length });
   return { ...mission, items: savedItems } as MealMission;
 }
 
@@ -725,55 +698,22 @@ export async function saveTemplate(householdId: string, input: FavoriteInput, au
     .filter(hasPersistableItemContent)
     .filter((item) => item.name);
 
-  const { error: deleteItemsError } = await client
-    .from('menu_template_items')
-    .delete()
-    .eq('template_id', template.id);
-
-  if (deleteItemsError) {
-    if (isMissingRelationError(deleteItemsError)) {
-      console.warn('[dobob template] menu_template_items table is missing, skipping item sync', {
-        error: deleteItemsError,
-        templateId: template.id,
-      });
-    } else {
-      console.error('[dobob template] delete items failed', { error: deleteItemsError, templateId: template.id });
-      throw deleteItemsError;
-    }
-  }
-
   let savedItems = normalizedItems.map((item) => ({
     id: crypto.randomUUID(),
     template_id: template.id,
     ...item,
   }));
-
-  if (!deleteItemsError && normalizedItems.length > 0) {
-    const itemPayload = normalizedItems.map((item) => ({
-      template_id: template.id,
-      ...item,
-    }));
-    const { error: insertItemsError } = await client
-      .from('menu_template_items')
-      .insert(itemPayload);
-
-    if (insertItemsError) {
-      if (isMissingRelationError(insertItemsError)) {
-        console.warn('[dobob template] menu_template_items table is missing, skipping item insert', {
-          error: insertItemsError,
-          templateId: template.id,
-          items: itemPayload,
-        });
-        savedItems = [];
-      } else {
-        console.error('[dobob template] insert items failed', {
-          error: insertItemsError,
-          templateId: template.id,
-          items: itemPayload,
-        });
-        throw insertItemsError;
-      }
+  try {
+    await insertItems(client, 'menu_template_items', savedItems);
+    await deleteOldItems(client, 'menu_template_items', 'template_id', template.id, savedItems);
+  } catch (itemsError) {
+    if (!isMissingRelationError(itemsError as { code?: string; message?: string })) {
+      console.error('[dobob template] save items failed', { error: itemsError, templateId: template.id });
+      if (!existingId) await client.from('menu_templates').delete().eq('id', template.id);
+      throw itemsError;
     }
+    console.warn('[dobob template] menu_template_items table is missing, skipping items', { templateId: template.id });
+    savedItems = [];
   }
 
   console.info('[dobob template] save:done', {
